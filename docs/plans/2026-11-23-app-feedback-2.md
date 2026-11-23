@@ -166,6 +166,6 @@
   - "What the chat does on its own" gains greetings and thanks, and the header while waiting.
 - [ ] **CHANGELOG:** a 2026-11-23 entry that says it needs the API from 2026-11-23 for `externalId`. **Commit** `docs: raiseTicket, refresh and the unread rule`
 
-### Task 8: Prove it on the emulator
+### Task 8: Prove it on the owner's device
 
-- [ ] **With the owner's OK**, run against a local API with davodesk-apps' plan merged. Check the greeting, the hand-off reply and header, unread after a close (none) and after a reply (one), `raiseTicket` with an external id twice (joined), and `refresh()`. Screenshots go into a fresh `screens-app-feedback-2`.
+- [ ] **On the device the owner connects (never the emulator: the owner's word, 2026-11-23)**, run against a local API with davodesk-apps' plan merged. Check the greeting, the hand-off reply and header, unread after a close (none) and after a reply (one), `raiseTicket` with an external id twice (joined), and `refresh()`. Screenshots go into a fresh `screens-app-feedback-2`.
