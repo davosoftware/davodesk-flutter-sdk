@@ -265,6 +265,7 @@ class const LastMessage({
   required final SenderType senderType,
   required final String preview,
   final String? senderDisplayName,
+  final DateTime? sentAt,
 }) {
   /// Creates a [LastMessage].
   this;
@@ -274,6 +275,7 @@ class const LastMessage({
     senderType: SenderType.parse(json['sender_type']),
     preview: _string(json['preview']) ?? '',
     senderDisplayName: _string(json['sender_display_name']),
+    sentAt: _date(json['sent_at']),
   );
 }
 
@@ -306,6 +308,10 @@ class const TicketSummary({
   final DateTime? updatedAt,
   final LastMessage? lastMessage,
   final Satisfaction? satisfaction,
+
+  /// The app's own id for what the request is about, such as `tx:VP-8291`, when it raised
+  /// the request with one (app feedback, second round, spec §6).
+  final String? externalId,
 }) {
   /// Creates a [TicketSummary].
   this;
@@ -317,6 +323,7 @@ class const TicketSummary({
     status: _string(json['status']) ?? 'open',
     createdAt: _date(json['created_at']),
     updatedAt: _date(json['updated_at']),
+    externalId: _string(json['external_id']),
     lastMessage: switch (_map(json['last_message'])) {
       final last? => LastMessage.fromJson(last),
       null => null,
@@ -359,6 +366,9 @@ class const CustomerTicket({
 
   /// The ticket's status.
   String get status => summary.status;
+
+  /// The app's own id for what the ticket is about, when it was raised with one.
+  String? get externalId => summary.externalId;
 }
 
 /// A ticket raised from the contact form; [resumed] means it was added to an open one.

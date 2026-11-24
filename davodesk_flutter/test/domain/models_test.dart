@@ -36,4 +36,34 @@ void main() {
     expect(look(null).corners, isNull);
     expect(look('round').corners, isNull);
   });
+
+  // App feedback, second round (spec §4 and §6): unread reads the last message's time,
+  // and a request carries the app's own id for what it is about.
+  test("a ticket reads its last message time and the app's external id", () {
+    final json = {
+      'id': '6a0000000000009bbc55',
+      'subject': 'Report an issue',
+      'status': 'open',
+      'external_id': 'tx:VP-8291',
+      'last_message': {
+        'sender_type': 'staff',
+        'preview': 'We are looking into it.',
+        'sent_at': '2026-11-23T10:15:00.000Z',
+      },
+    };
+    final summary = TicketSummary.fromJson(json);
+    expect(summary.lastMessage?.sentAt, DateTime.utc(2026, 11, 23, 10, 15));
+    expect(summary.externalId, 'tx:VP-8291');
+    expect(CustomerTicket.fromJson(json).externalId, 'tx:VP-8291');
+
+    final without = TicketSummary.fromJson({
+      'id': 't1',
+      'subject': 'My card',
+      'status': 'open',
+      'last_message': {'sender_type': 'staff', 'preview': 'Hello'},
+    });
+    expect(without.lastMessage?.sentAt, isNull);
+    expect(without.externalId, isNull);
+    expect(CustomerTicket.fromJson({'id': 't1'}).externalId, isNull);
+  });
 }
