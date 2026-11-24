@@ -459,4 +459,70 @@ void main() {
     );
     expect(DavoDesk.logout, throwsStateError);
   });
+
+  // App feedback, second round (spec §5): the count stays current.
+  testWidgets('refresh reads the requests again and updates unread', (
+    tester,
+  ) async {
+    final (context: _, :api, sockets: _, events: _) = await host(tester);
+    expect(DavoDesk.unread.value, 0);
+    final reads = api.ticketReads;
+
+    api.tickets = [
+      ticketJson(
+        't1',
+        updated: '2026-11-05T10:00:00.000Z',
+        lastMessage: teamReply('2026-11-05T10:00:00.000Z'),
+      ),
+    ];
+    await DavoDesk.refresh();
+    expect(api.ticketReads, reads + 1);
+    expect(DavoDesk.unread.value, 1);
+
+    // A read that fails leaves the count as it was, and throws nothing.
+    api.refuseNextTickets = 503;
+    await DavoDesk.refresh();
+    expect(api.ticketReads, reads + 2);
+    expect(DavoDesk.unread.value, 1);
+    await finish(tester);
+  });
+
+  testWidgets('while support is open, the requests are read again every 30 seconds, and not after '
+      'it closes', (tester) async {
+    final (:context, :api, sockets: _, events: _) = await host(tester);
+    final binding = TestWidgetsFlutterBinding.instance;
+    void become(List<AppLifecycleState> states) {
+      for (final state in states) {
+        binding.handleAppLifecycleStateChanged(state);
+      }
+    }
+
+    DavoDesk.show(context);
+    await tester.pumpAndSettle();
+    final opened = api.ticketReads;
+    await tester.pump(const Duration(seconds: 30));
+    expect(api.ticketReads, opened + 1);
+    await tester.pump(const Duration(seconds: 30));
+    expect(api.ticketReads, opened + 2);
+
+    // In the background, nothing.
+    become([.inactive, .hidden, .paused]);
+    final paused = api.ticketReads;
+    await tester.pump(const Duration(seconds: 30));
+    expect(api.ticketReads, paused);
+    // Coming back reads once on its own; then every 30 seconds again.
+    become([.hidden, .inactive, .resumed]);
+    await tester.pumpAndSettle();
+    final back = api.ticketReads;
+    await tester.pump(const Duration(seconds: 30));
+    expect(api.ticketReads, back + 1);
+
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    await tester.pumpAndSettle();
+    final closed = api.ticketReads;
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pump(const Duration(seconds: 30));
+    expect(api.ticketReads, closed);
+    await finish(tester);
+  });
 }

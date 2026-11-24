@@ -160,6 +160,12 @@ abstract final class DavoDesk {
   /// a rating request: for a badge.
   static ValueListenable<int> get unread => _support.client.unread;
 
+  /// Reads the customer's requests again, and [unread] with them: when the app knows
+  /// something changed, such as on a push notification. It completes once the read is
+  /// done, and normally when the read fails. While support is open, they are read again
+  /// every 30 seconds anyway.
+  static Future<void> refresh() => _support.refresh();
+
   /// Support's events: opened, closed, unread, a raised ticket, and errors.
   static Stream<DavoDeskEvent> get events => _support.events.stream;
 
@@ -180,6 +186,11 @@ class _Support {
   final events = StreamController<DavoDeskEvent>.broadcast();
   final _routes = <Route<void>>[];
   late final StreamSubscription<SessionState> _sessionChanges;
+
+  /// How often the requests are read again while support is open: the API sends no live
+  /// ticket events (app feedback, second round, spec §5).
+  static const rereadEvery = Duration(seconds: 30);
+  Timer? _rereads;
   String? _announced;
   bool _toldTokenFailed = false;
 
@@ -193,6 +204,9 @@ class _Support {
       return null;
     }
   }
+
+  /// Reads the requests again; one that fails changes nothing.
+  Future<void> refresh() => client.refreshTickets().catchError((Object _) {});
 
   Future<void> open(BuildContext context, Widget page) async {
     final config = await this.config();
@@ -216,7 +230,11 @@ class _Support {
         ),
       ),
     );
-    if (_routes.isEmpty) _emit(const DavoDeskOpened());
+    if (_routes.isEmpty) {
+      _emit(const DavoDeskOpened());
+      _rereads?.cancel();
+      _rereads = Timer.periodic(rereadEvery, (_) => _reread());
+    }
     _routes.add(route);
     unawaited(
       Navigator.of(context).push(route).whenComplete(() => _gone(route)),
@@ -238,12 +256,29 @@ class _Support {
 
   void _gone(Route<void> route) {
     if (!_routes.remove(route)) return;
-    if (_routes.isEmpty) _emit(const DavoDeskClosed());
+    if (_routes.isEmpty) {
+      _stopRereads();
+      _emit(const DavoDeskClosed());
+    }
+  }
+
+  /// A read while the app is in the foreground; with no state reported yet, as in tests,
+  /// it reads too.
+  void _reread() {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state != null && state != AppLifecycleState.resumed) return;
+    unawaited(refresh());
+  }
+
+  void _stopRereads() {
+    _rereads?.cancel();
+    _rereads = null;
   }
 
   Future<void> logout() async {
     final routes = [..._routes];
     _routes.clear();
+    _stopRereads();
     for (final route in routes.reversed) {
       if (route.isActive) route.navigator?.removeRoute(route);
     }
@@ -283,6 +318,7 @@ class _Support {
   }
 
   void dispose() {
+    _stopRereads();
     client.unread.removeListener(_onUnread);
     client.conversation.removeListener(_onConversation);
     client.dispose();
