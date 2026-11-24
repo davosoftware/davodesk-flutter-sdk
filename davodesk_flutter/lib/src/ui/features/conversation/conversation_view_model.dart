@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
 
@@ -121,7 +123,7 @@ class ConversationViewModel extends ChangeNotifier {
     this._pick, {
     this._fresh = false,
   }) {
-    _client.conversation.addListener(notifyListeners);
+    _client.conversation.addListener(_changed);
   }
 
   final DavoDeskClient _client;
@@ -290,9 +292,24 @@ class ConversationViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _changed() {
+    _markRead();
+    notifyListeners();
+  }
+
+  /// The chat on screen is read as far as its newest message, at the server's time rather
+  /// than the phone's clock (app feedback, second round, spec §4).
+  void _markRead() {
+    final chat = _client.conversation.value;
+    final at = chat.messages.lastOrNull?.sentAt;
+    if (chat.ticketId case final id? when at != null) {
+      unawaited(_client.markSeenAt(id, at));
+    }
+  }
+
   @override
   void dispose() {
-    _client.conversation.removeListener(notifyListeners);
+    _client.conversation.removeListener(_changed);
     super.dispose();
   }
 }

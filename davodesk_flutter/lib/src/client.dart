@@ -251,6 +251,14 @@ class DavoDeskClient {
     _recount();
   }
 
+  /// Notes that the customer saw [ticketId] as far as [at], the server's time of the
+  /// newest message they saw: a chat on screen. It never moves back.
+  Future<void> markSeenAt(String ticketId, DateTime at) async {
+    await _loadSeen();
+    await _seen.mark(ticketId, at);
+    _recount();
+  }
+
   /// Whether [ticket] has something new since the customer last looked, as [unread]
   /// counts it.
   bool isUnread(TicketSummary ticket) => seen.isUnread(ticket, _seen.markers);

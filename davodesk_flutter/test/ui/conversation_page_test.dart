@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:davodesk_flutter/davodesk_flutter.dart';
 import 'package:davodesk_flutter/src/ui/core/scope.dart';
@@ -6,6 +7,7 @@ import 'package:davodesk_flutter/src/ui/features/conversation/conversation_page.
 import 'package:davodesk_flutter/src/ui/widgets/slide_in.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
@@ -659,5 +661,54 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     await page.finish(tester);
+  });
+
+  // App feedback, second round (spec §4): a chat on screen counts as read.
+  group('a watched chat', () {
+    const ticketId = '6a0000000000009bbc55';
+    const repliedAt = '2026-11-23T10:15:00.000Z';
+    FakeApi listed() => chatApi()
+      ..tickets = [
+        ticketJson(
+          ticketId,
+          updated: repliedAt,
+          lastMessage: teamReply(repliedAt),
+        ),
+      ];
+    final watched = snapshot(
+      status: 'live',
+      ticketId: ticketId,
+      messages: [
+        me('m1', 'Where is my refund?'),
+        {
+          'id': 'm2',
+          'sender_type': 'staff',
+          'sender_display_name': 'Mara',
+          'content': 'We are looking into it.',
+          'sent_at': repliedAt,
+        },
+      ],
+    );
+
+    testWidgets('a reply read in the open chat leaves no unread', (
+      tester,
+    ) async {
+      final (page, _) = await open(tester, api: listed(), first: watched);
+      await page.client.refreshTickets();
+      expect(page.client.unread.value, 0);
+      await page.finish(tester);
+    });
+
+    testWidgets("the chat marks its request read at the server's time", (
+      tester,
+    ) async {
+      final (page, _) = await open(tester, api: listed(), first: watched);
+      final stored = await SharedPreferencesAsync().getString(
+        'davodesk.seen.ch_1.example-ada',
+      );
+      // The reply's own time, not the phone's clock, which may run behind.
+      expect(jsonDecode(stored ?? '{}'), {ticketId: repliedAt});
+      await page.finish(tester);
+    });
   });
 }
