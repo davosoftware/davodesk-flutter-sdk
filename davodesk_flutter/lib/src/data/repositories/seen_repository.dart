@@ -7,17 +7,25 @@ import '../../domain/models.dart';
 
 final _log = Logger('DavoDesk');
 
-/// Whether a ticket changed since the customer last looked at it, or, never opened, since
-/// it was raised: a request they just made isn't news. A ticket updated before it was
-/// raised (the server's clocks apart) isn't either.
+/// Whether something new came on a ticket since the customer last looked at it, or, never
+/// opened, since it was raised: a message from the team, DavoDesk AI or an automation, or a
+/// rating request not yet answered. A status change, an assignment or the customer's own
+/// message isn't news, nor is a request they just made (app feedback, second round,
+/// spec §4).
 bool isUnread(TicketSummary t, Map<String, String> seen) {
-  final updated = t.updatedAt;
   final since = DateTime.tryParse(seen[t.id] ?? '') ?? t.createdAt;
-  return updated != null && since != null && updated.isAfter(since);
+  if (since == null) return false;
+  bool after(DateTime? at) => at != null && at.isAfter(since);
+  if (t.lastMessage case final last?
+      when last.senderType != .endUser && after(last.sentAt)) {
+    return true;
+  }
+  final asked = t.satisfaction;
+  return asked != null && asked.awaitingRating && after(asked.requestedAt);
 }
 
-/// How many of [tickets] changed since the customer last looked. The API keeps no unread
-/// counter; this is the SDK's own reckoning, as the web widget's is.
+/// How many of [tickets] have something new since the customer last looked. The API keeps
+/// no unread counter; this is the SDK's own reckoning, as the web widget's is.
 int unreadCount(List<TicketSummary> tickets, Map<String, String> seen) =>
     tickets.where((ticket) => isUnread(ticket, seen)).length;
 

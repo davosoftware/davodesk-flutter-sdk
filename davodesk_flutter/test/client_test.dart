@@ -140,7 +140,11 @@ void main() {
   test('unread follows refreshTickets and markSeen', () async {
     final (:client, :api, sockets: _, identities: _) = arrange();
     api.tickets = [
-      ticketJson('t1', updated: '2026-11-05T10:00:00.000Z'),
+      ticketJson(
+        't1',
+        updated: '2026-11-05T10:00:00.000Z',
+        lastMessage: teamReply('2026-11-05T10:00:00.000Z'),
+      ),
       ticketJson('t2'),
     ];
     await client.refreshTickets();
@@ -151,7 +155,11 @@ void main() {
     expect(client.unread.value, 0);
 
     api.tickets = [
-      ticketJson('t1', updated: '2026-11-06T08:00:00.000Z'),
+      ticketJson(
+        't1',
+        updated: '2026-11-06T08:00:00.000Z',
+        lastMessage: teamReply('2026-11-06T08:00:00.000Z'),
+      ),
       ticketJson('t2'),
     ];
     await client.refreshTickets();

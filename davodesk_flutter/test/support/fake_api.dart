@@ -26,6 +26,7 @@ Map<String, Object?> ticketJson(
   String status = 'open',
   String? subject,
   Map<String, Object?>? lastMessage,
+  Map<String, Object?>? satisfaction,
 }) => {
   'id': id,
   'subject': subject ?? 'About $id',
@@ -34,7 +35,16 @@ Map<String, Object?> ticketJson(
   'updated_at': updated ?? created,
   'merged_into': mergedInto,
   'last_message': lastMessage,
+  'satisfaction': satisfaction,
   'messages': <Object?>[],
+};
+
+/// A reply from the team at [at], as a ticket's `last_message`: what unread counts (app
+/// feedback, second round, spec §4).
+Map<String, Object?> teamReply(String at) => {
+  'sender_type': 'staff',
+  'preview': 'We are looking into it.',
+  'sent_at': at,
 };
 
 /// The DavoDesk API for one channel, answering as the real one does.

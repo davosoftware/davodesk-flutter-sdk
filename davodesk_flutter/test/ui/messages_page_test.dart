@@ -18,6 +18,8 @@ FakeApi withTickets() => FakeApi()
       subject: 'Withdrawal to my bank account',
       updated: '2026-11-03T10:00:00.000Z',
       lastMessage: {'sender_type': 'end_user', 'preview': 'Thanks, it arrived'},
+      // Solved, the team asked for a rating, which is still unread.
+      satisfaction: {'requested_at': '2026-11-03T10:00:00.000Z'},
     ),
     ticketJson(
       '6a0000000000009bbc55',
@@ -27,6 +29,7 @@ FakeApi withTickets() => FakeApi()
       lastMessage: {
         'sender_type': 'bot',
         'preview': 'Here is how refunds work',
+        'sent_at': '2026-11-05T10:00:00.000Z',
       },
     ),
   ];

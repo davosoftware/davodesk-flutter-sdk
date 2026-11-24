@@ -158,7 +158,8 @@ class DavoDeskClient {
   /// The customer's tickets, newest first, as of the last [refreshTickets].
   ValueListenable<List<TicketSummary>> get tickets => _tickets;
 
-  /// How many tickets changed since the customer last looked: for a badge.
+  /// How many tickets have something new since the customer last looked, a reply or a
+  /// rating request: for a badge.
   ValueListenable<int> get unread => _unread;
 
   /// The customer's name, once their session is open.
@@ -250,7 +251,8 @@ class DavoDeskClient {
     _recount();
   }
 
-  /// Whether [ticket] changed since the customer last looked, as [unread] counts it.
+  /// Whether [ticket] has something new since the customer last looked, as [unread]
+  /// counts it.
   bool isUnread(TicketSummary ticket) => seen.isUnread(ticket, _seen.markers);
 
   /// Sends the customer's message in the conversation.

@@ -52,7 +52,7 @@ final class const DavoDeskClosed() extends DavoDeskEvent {
   this;
 }
 
-/// How many conversations changed since the customer last looked: [count].
+/// How many conversations have something new since the customer last looked: [count].
 final class const DavoDeskUnread(final int count) extends DavoDeskEvent {
   /// Creates the event.
   this;
@@ -156,7 +156,8 @@ abstract final class DavoDesk {
   static Future<void> openTicket(BuildContext context, String ticketId) =>
       _support.open(context, TicketPage(id: ticketId));
 
-  /// How many conversations changed since the customer last looked: for a badge.
+  /// How many conversations have something new since the customer last looked, a reply or
+  /// a rating request: for a badge.
   static ValueListenable<int> get unread => _support.client.unread;
 
   /// Support's events: opened, closed, unread, a raised ticket, and errors.

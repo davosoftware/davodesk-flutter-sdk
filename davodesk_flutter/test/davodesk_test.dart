@@ -355,14 +355,24 @@ void main() {
     final (:context, :api, :sockets, :events) = await host(
       tester,
       api: FakeApi()
-        ..tickets = [ticketJson('t0', updated: '2026-11-05T10:00:00.000Z')],
+        ..tickets = [
+          ticketJson(
+            't0',
+            updated: '2026-11-05T10:00:00.000Z',
+            lastMessage: teamReply('2026-11-05T10:00:00.000Z'),
+          ),
+        ],
     );
     // Read at initialize, for the badge before support is first opened.
     expect(DavoDesk.unread.value, 1);
 
     api.tickets = [
       ...api.tickets,
-      ticketJson('t1', updated: '2026-11-06T10:00:00.000Z'),
+      ticketJson(
+        't1',
+        updated: '2026-11-06T10:00:00.000Z',
+        lastMessage: teamReply('2026-11-06T10:00:00.000Z'),
+      ),
     ];
     DavoDesk.show(context);
     await tester.pumpAndSettle();
@@ -411,7 +421,13 @@ void main() {
       final (:context, :api, sockets: _, :events) = await host(
         tester,
         api: FakeApi()
-          ..tickets = [ticketJson('t0', updated: '2026-11-05T10:00:00.000Z')],
+          ..tickets = [
+            ticketJson(
+              't0',
+              updated: '2026-11-05T10:00:00.000Z',
+              lastMessage: teamReply('2026-11-05T10:00:00.000Z'),
+            ),
+          ],
       );
       DavoDesk.show(context);
       await tester.pumpAndSettle();
