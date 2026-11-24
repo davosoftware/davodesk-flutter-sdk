@@ -172,6 +172,8 @@ class ConversationViewModel extends ChangeNotifier {
           ? 'Closed$reference'
           : person != null
           ? '${teamName(brand)}$reference'
+          : chat.status == 'awaiting_human'
+          ? 'The team will reply here$reference'
           : 'The team can also help',
       brandName: brand,
       logoUrl: _config.logoUrl,

@@ -113,6 +113,27 @@ void main() {
     },
   );
 
+  // App feedback, second round (spec §3): the chat says it now waits for the team.
+  testWidgets('waiting for the team, the header says the team will reply', (
+    tester,
+  ) async {
+    final (page, socket) = await open(
+      tester,
+      first: snapshot(status: 'bot', messages: [bot('m1', 'Hello')]),
+    );
+    expect(find.text('The team can also help'), findsOneWidget);
+
+    socket.trigger('handoff', {
+      'ticket_id': '6a0000000000009bbc55',
+      'resumed': false,
+      'reason': 'customer_requested',
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('The team will reply here · #9BBC55'), findsOneWidget);
+    expect(find.text('The team can also help'), findsNothing);
+    await page.finish(tester);
+  });
+
   testWidgets(
     "a greeting and an AI answer with its follow-up show the bot's name twice and ✦ once",
     (tester) async {
