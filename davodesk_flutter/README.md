@@ -118,17 +118,63 @@ You need three things:
 5. **Show the unread count** with `DavoDesk.unread` (a `ValueListenable<int>`), and
    listen to `DavoDesk.events` for opened, closed, unread, a raised ticket, and errors
    (`DavoDeskError('TOKEN_FAILED', …)` when your identity function gives no usable token).
+   A request counts when something new came since the customer last opened it: a reply
+   from your team, DavoDesk AI or an automation, or a request for a rating. A status
+   change, an assignment or the customer's own message isn't news, and a chat the customer
+   is watching counts as read. The count is read when support is initialized, when your app
+   comes back to the foreground, and every 30 seconds while support is open. To read it
+   again yourself, such as when a push notification arrives, call
+   `await DavoDesk.refresh()`.
 6. **Log out** with `await DavoDesk.logout()` when the user signs out: it closes support,
    ends the session and forgets the user on the device.
+
+## Raising a request from your app
+
+A screen of your own can raise a request and open it, such as a Report issue button on a
+transaction:
+
+```dart
+final raised = await DavoDesk.raiseTicket(
+  context,
+  subject: 'Report an issue',
+  message: 'Transfer VP-8291 to Ada failed.',
+  subjectKey: 'report_issue', // optional: one of your brand's request subjects
+  externalId: 'tx:VP-8291', // optional: your own id for what it is about
+);
+```
+
+It opens the request with the contact form's banner, "Sent. We'll reply here." or "Added to
+your open request #9BBC55", tells `DavoDesk.events` with a `DavoDeskTicketRaised` (once per
+request), and returns it. If the page that called it has closed by then, the request is still
+raised and nothing opens.
+
+- **`subjectKey`** is the key of one of your brand's request subjects
+  (`ChannelConfig.requestSubjects`), sent with its label as `subject`: the request gets that
+  subject's label, group and tags.
+- **`externalId`** is your app's own id for what the request is about: up to 128 printable
+  characters, compared exactly. A second raise with the same id joins the customer's open
+  request with that id, so two reports on one transaction land in one request. A request
+  with an id is about that one thing: a raise without an id, or a chat handed to the team,
+  never joins it. The team sees the id on the request in DavoDesk as **External id**, and
+  `TicketSummary.externalId` gives it back to your app. It needs the DavoDesk API from
+  2026-11-23; an older one refuses the raise.
+- **When it can't:** in Assistant only there are no requests, so it throws
+  `DavoDeskNoRequests`. A raise the API refuses throws its `DavoDeskApiError`. Either way
+  nothing opens.
 
 ## What the chat does on its own
 
 None of this needs code in your app.
 
+- **Greetings and thanks.** "Hi" or "Thanks" on its own gets a friendly reply from the bot,
+  with the customer's first name when it is known; it opens no request and costs no AI call.
+  A question that starts with a greeting is answered as a question.
 - **Sending.** A message shows at once as "Sending…", then as sent. One the server refuses
   shows "Not sent" with Retry.
 - **Typing.** Dots show while DavoDesk AI writes an answer, under the bot's name, and while
   someone on the team writes a reply, under their name.
+- **Waiting for the team.** When a chat goes to the team, the bot says so, and the header
+  reads "The team will reply here · #9BBC55" until someone joins.
 - **Keeping up.** The chat asks for anything it missed when it opens, when your app comes
   back to the foreground, and when the customer pulls it down. A message the customer sends
   through the contact form shows in the chat too.
@@ -278,7 +324,8 @@ Listen to `DavoDesk.events` and log each `DavoDeskError`:
 `DavoDeskClient` is what the screens use: the live conversation (`conversation`), the
 tickets and the unread count, the contact form's `raiseTicket`, attachments, the help centre,
 and `logout`. Create it once the app's binding is ready, call `start()`, and `dispose()` it
-when done.
+when done. An attachment's `url` lasts an hour: read the request or the chat again for fresh
+ones, as the SDK's screens do each time they open.
 
 ## Calling the API directly
 
