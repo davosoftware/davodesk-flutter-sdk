@@ -171,7 +171,10 @@ Articles published while search couldn't run were never indexed.
   - Otherwise a new request is created with that id. A raise with an `external_id` never joins a
     request without it, whatever the subject.
   - `subject_key` still gives a new request its label, group and tags.
-- **Without it:** the rule is the one from 2026-11-16.
+- **Without it:** the rule is the one from 2026-11-16, among requests without an `external_id`. A
+  request with one is about that one thing, so neither a raise without an id nor a chat handed to
+  the team joins it *(ruling while building: otherwise an unrelated message lands in a
+  transaction's report)*.
 - **Storage.** It is kept on the ticket as `external_id`, null by default. There is no new index:
   the lookup is one customer's open requests.
 - **Where it shows:**
@@ -203,6 +206,38 @@ This is the SDK's rule since 2026-11-16:
   sent" with Retry.
 - The clock stops while the widget reconnects, and starts again once it is back.
 - A refresh while live doesn't restart it.
+
+### 9. Attachments in a private R2 bucket (API, Platform console), added 2026-11-23
+
+**The owner's decisions (2026-11-23, asked mid-build):**
+- Customer and staff attachments move from Cloudinary to **a new private R2 bucket**.
+- The API uses **the current R2 key, widened** to that bucket.
+- **Links last one hour.**
+- **Cloudinary is removed completely.** The live server never had it set up, so there are no
+  files to move.
+
+The design:
+- **Setup.** One new `.env` line, `S3_FILES_BUCKET` (for example `davodesk-files`), sits beside the
+  logo bucket's `S3_*` lines and uses the same endpoint, region and key. The bucket's public access
+  stays off. Without it, an upload answers `503` with "Attachments need file storage, which isn't
+  set up yet.", and everything else works.
+- **Upload.** The file goes to that bucket under `<org>/<brand>/<random>.<ext>`, after the same
+  checks as today: the type is read from the bytes, at most 10 MB, at most five per message.
+- **Read.** Every time a request, ticket or chat is read by someone allowed to see it, each
+  attachment gets a presigned link valid for **one hour**. Nothing is public, and no link is
+  stored.
+- **Delete.** Erasure and retention delete the object.
+- **Health.** `dependencies.files` is `up` when the bucket is set, else `not_configured`;
+  `cloudinary` goes.
+- **Removed:** the `cloudinary` package, `infra/cloudinary`, `CLOUDINARY_URL`, the Cloudinary
+  integration in the API, and its card in the Platform console's Integrations. SMTP stays.
+- **Records.** An attachment keeps its stored fields, and `public_id` now holds the object's key
+  *(my call: no migration)*.
+- **Docs:**
+  - `DEPLOY_VPS.md` gains "Once, for private attachments": create the bucket, widen the key, add
+    `S3_FILES_BUCKET`, deploy the API.
+  - `HOST_APP_INTEGRATION.md` says attachment links last one hour, and that reading the request
+    again gives fresh ones.
 
 ## Approaches
 
