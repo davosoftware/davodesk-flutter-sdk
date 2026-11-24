@@ -31,6 +31,16 @@ class DavoDeskUnavailable implements Exception {
   String toString() => 'DavoDeskUnavailable($state)';
 }
 
+/// The brand only answers from its articles (Assistant only), so there are no requests
+/// to raise.
+class DavoDeskNoRequests implements Exception {
+  /// Creates the refusal.
+  const DavoDeskNoRequests();
+
+  @override
+  String toString() => 'DavoDeskNoRequests';
+}
+
 /// DavoDesk for one customer on one app channel: what the support screens use, and what
 /// an app that draws its own screens builds on.
 ///
@@ -353,14 +363,18 @@ class DavoDeskClient {
   ///
   /// A filled-in extra field goes first in the message, as "[extraLabel]: [extraValue]".
   /// [subjectKey] is the key of one of [ChannelConfig.requestSubjects], sent while
-  /// [subject] is its label. Each call is one request with its own idempotency key, kept
-  /// for the retries when an answer is lost in transit (the integration guide, §8).
+  /// [subject] is its label. [externalId] is the app's own id for what the request is
+  /// about, such as `tx:VP-8291`, sent when it isn't blank: a raise with one joins only
+  /// the customer's open request with the same id. Each call is one request with its own
+  /// idempotency key, kept for the retries when an answer is lost in transit (the
+  /// integration guide, §8).
   Future<RaisedTicket> raiseTicket({
     required String subject,
     required String message,
     String? extraLabel,
     String? extraValue,
     String? subjectKey,
+    String? externalId,
   }) async {
     final extra = extraValue?.trim() ?? '';
     final label = extraLabel?.trim() ?? '';
@@ -370,6 +384,7 @@ class DavoDeskClient {
       _ => '$label: $extra\n\n$message',
     };
     final key = _uuid();
+    final id = externalId?.trim() ?? '';
     final raised = await _authed(
       (token) => _inTransit(
         () => _api.raiseTicket(
@@ -378,6 +393,7 @@ class DavoDeskClient {
           message: body,
           idempotencyKey: key,
           subjectKey: subjectKey,
+          externalId: id.isEmpty ? null : id,
         ),
       ),
     );

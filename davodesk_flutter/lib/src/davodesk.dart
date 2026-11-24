@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'client.dart';
 import 'data/repositories/session_repository.dart';
-import 'domain/models.dart' show ChannelConfig;
+import 'domain/models.dart' show ChannelConfig, RaisedTicket;
 import 'ui/core/scope.dart';
 import 'ui/core/support_shell.dart';
 import 'ui/features/contact/contact_page.dart';
@@ -156,6 +156,29 @@ abstract final class DavoDesk {
   static Future<void> openTicket(BuildContext context, String ticketId) =>
       _support.open(context, TicketPage(id: ticketId));
 
+  /// Raises a request from the app, such as from a Report issue button on a transaction,
+  /// and opens it with the contact form's banner while [context] is still mounted.
+  ///
+  /// [subjectKey] is the key of one of the brand's request subjects, sent while [subject]
+  /// is its label. [externalId] is the app's own id for what the request is about, such
+  /// as `tx:VP-8291`: a raise with the same id joins the customer's open request with that
+  /// id instead of starting another; it needs the API from 2026-11-23. It tells [events]
+  /// as the contact form does. It throws [DavoDeskNoRequests] when the brand only answers
+  /// from its articles, and the API's error when the raise is refused.
+  static Future<RaisedTicket> raiseTicket(
+    BuildContext context, {
+    required String subject,
+    required String message,
+    String? subjectKey,
+    String? externalId,
+  }) => _support.raise(
+    context,
+    subject: subject,
+    message: message,
+    subjectKey: subjectKey,
+    externalId: externalId,
+  );
+
   /// How many conversations have something new since the customer last looked, a reply or
   /// a rating request: for a badge.
   static ValueListenable<int> get unread => _support.client.unread;
@@ -207,6 +230,29 @@ class _Support {
 
   /// Reads the requests again; one that fails changes nothing.
   Future<void> refresh() => client.refreshTickets().catchError((Object _) {});
+
+  Future<RaisedTicket> raise(
+    BuildContext context, {
+    required String subject,
+    required String message,
+    String? subjectKey,
+    String? externalId,
+  }) async {
+    final config = await client.configForOpening();
+    if (config.answersOnly) throw const DavoDeskNoRequests();
+    final raised = await client.raiseTicket(
+      subject: subject,
+      message: message,
+      subjectKey: subjectKey,
+      externalId: externalId,
+    );
+    _announce(raised.ticket.id);
+    if (context.mounted) {
+      final notice = raisedNotice(raised);
+      _push(context, config, TicketPage(id: raised.ticket.id, notice: notice));
+    }
+    return raised;
+  }
 
   Future<void> open(BuildContext context, Widget page) async {
     final config = await this.config();

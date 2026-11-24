@@ -244,6 +244,30 @@ void main() {
     client.dispose();
   });
 
+  // App feedback, second round (spec §6).
+  test('raiseTicket passes the external id on', () async {
+    final (:client, :api, sockets: _, identities: _) = arrange();
+    await client.raiseTicket(
+      subject: 'Report an issue',
+      message: 'The transfer failed',
+      externalId: ' tx:VP-8291 ',
+    );
+    expect(api.raised.last.body, {
+      'subject': 'Report an issue',
+      'message': 'The transfer failed',
+      'external_id': 'tx:VP-8291',
+    });
+
+    // A blank id is none.
+    await client.raiseTicket(
+      subject: 'Report an issue',
+      message: 'Still failing',
+      externalId: '  ',
+    );
+    expect(api.raised.last.body.containsKey('external_id'), isFalse);
+    client.dispose();
+  });
+
   test('retries a raise lost in transit with the same key', () {
     fakeAsync((async) {
       final (:client, :api, sockets: _, identities: _) = arrange();
