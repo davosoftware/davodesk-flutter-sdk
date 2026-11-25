@@ -23,14 +23,28 @@ final class GatedPreferences extends InMemorySharedPreferencesAsync {
   }
 }
 
-TicketSummary ticket(String id, String created, String updated) =>
-    TicketSummary(
-      id: id,
-      subject: id,
-      status: 'pending',
-      createdAt: DateTime.parse(created),
-      updatedAt: DateTime.parse(updated),
-    );
+/// A ticket raised at [created] that the team last replied to at [updated]; [from] and
+/// [sent] say who wrote last and when, when it was otherwise.
+TicketSummary ticket(
+  String id,
+  String created,
+  String updated, {
+  SenderType from = .staff,
+  String? sent,
+  Satisfaction? satisfaction,
+}) => TicketSummary(
+  id: id,
+  subject: id,
+  status: 'pending',
+  createdAt: DateTime.parse(created),
+  updatedAt: DateTime.parse(updated),
+  lastMessage: LastMessage(
+    senderType: from,
+    preview: 'Hello',
+    sentAt: DateTime.parse(sent ?? updated),
+  ),
+  satisfaction: satisfaction,
+);
 
 void main() {
   setUp(
@@ -63,6 +77,82 @@ void main() {
       ),
       isFalse,
     );
+  });
+
+  // App feedback, second round (spec §4): unread is something new for the customer, not a
+  // change to the request.
+  group('unread is something new', () {
+    const raised = '2026-11-19T09:00:00Z';
+    const seen = {'t1': '2026-11-20T09:00:00.000Z'};
+
+    test('a reply from the team, DavoDesk AI or an automation since the customer looked is '
+        'unread', () {
+      for (final from in <SenderType>[.staff, .bot, .automation]) {
+        final replied = ticket(
+          't1',
+          raised,
+          '2026-11-20T10:00:00Z',
+          from: from,
+        );
+        expect(isUnread(replied, seen), isTrue, reason: '$from');
+      }
+    });
+
+    test("a status change or the customer's own message is not", () {
+      // The team solved it at 10:00, after the customer looked; its last reply came before.
+      final solved = ticket(
+        't1',
+        raised,
+        '2026-11-20T10:00:00Z',
+        sent: '2026-11-20T08:00:00Z',
+      );
+      // The customer wrote at 10:00, after they looked.
+      final theirs = ticket(
+        't1',
+        raised,
+        '2026-11-20T10:00:00Z',
+        from: .endUser,
+      );
+      expect(isUnread(solved, seen), isFalse);
+      expect(isUnread(theirs, seen), isFalse);
+    });
+
+    test('a rating request counts until it is answered', () {
+      Satisfaction asked(String at, {String? rating}) =>
+          Satisfaction(requestedAt: DateTime.parse(at), rating: rating);
+      TicketSummary solved(Satisfaction satisfaction) => ticket(
+        't1',
+        raised,
+        '2026-11-20T11:00:00Z',
+        from: .endUser,
+        satisfaction: satisfaction,
+      );
+      expect(isUnread(solved(asked('2026-11-20T10:00:00Z')), seen), isTrue);
+      expect(
+        isUnread(solved(asked('2026-11-20T10:00:00Z', rating: 'good')), seen),
+        isFalse,
+      );
+      // Asked before the customer last looked: not news.
+      expect(isUnread(solved(asked('2026-11-20T08:00:00Z')), seen), isFalse);
+    });
+
+    test('never opened, it counts from when it was raised', () {
+      // The team only moved it on at 10:00; the last message is still the customer's own.
+      final moved = ticket(
+        't2',
+        '2026-11-20T09:00:00Z',
+        '2026-11-20T10:00:00Z',
+        from: .endUser,
+        sent: '2026-11-20T09:00:00Z',
+      );
+      final replied = ticket(
+        't2',
+        '2026-11-20T09:00:00Z',
+        '2026-11-20T11:00:00Z',
+      );
+      expect(isUnread(moved, const {}), isFalse);
+      expect(isUnread(replied, const {}), isTrue);
+    });
   });
 
   test(

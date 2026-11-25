@@ -31,6 +31,16 @@ class DavoDeskUnavailable implements Exception {
   String toString() => 'DavoDeskUnavailable($state)';
 }
 
+/// The brand only answers from its articles (Assistant only), so there are no requests
+/// to raise.
+class DavoDeskNoRequests implements Exception {
+  /// Creates the refusal.
+  const DavoDeskNoRequests();
+
+  @override
+  String toString() => 'DavoDeskNoRequests';
+}
+
 /// DavoDesk for one customer on one app channel: what the support screens use, and what
 /// an app that draws its own screens builds on.
 ///
@@ -158,7 +168,8 @@ class DavoDeskClient {
   /// The customer's tickets, newest first, as of the last [refreshTickets].
   ValueListenable<List<TicketSummary>> get tickets => _tickets;
 
-  /// How many tickets changed since the customer last looked: for a badge.
+  /// How many tickets have something new since the customer last looked, a reply or a
+  /// rating request: for a badge.
   ValueListenable<int> get unread => _unread;
 
   /// The customer's name, once their session is open.
@@ -250,7 +261,16 @@ class DavoDeskClient {
     _recount();
   }
 
-  /// Whether [ticket] changed since the customer last looked, as [unread] counts it.
+  /// Notes that the customer saw [ticketId] as far as [at], the server's time of the
+  /// newest message they saw: a chat on screen. It never moves back.
+  Future<void> markSeenAt(String ticketId, DateTime at) async {
+    await _loadSeen();
+    await _seen.mark(ticketId, at);
+    _recount();
+  }
+
+  /// Whether [ticket] has something new since the customer last looked, as [unread]
+  /// counts it.
   bool isUnread(TicketSummary ticket) => seen.isUnread(ticket, _seen.markers);
 
   /// Sends the customer's message in the conversation.
@@ -343,14 +363,18 @@ class DavoDeskClient {
   ///
   /// A filled-in extra field goes first in the message, as "[extraLabel]: [extraValue]".
   /// [subjectKey] is the key of one of [ChannelConfig.requestSubjects], sent while
-  /// [subject] is its label. Each call is one request with its own idempotency key, kept
-  /// for the retries when an answer is lost in transit (the integration guide, §8).
+  /// [subject] is its label. [externalId] is the app's own id for what the request is
+  /// about, such as `tx:VP-8291`, sent when it isn't blank: a raise with one joins only
+  /// the customer's open request with the same id. Each call is one request with its own
+  /// idempotency key, kept for the retries when an answer is lost in transit (the
+  /// integration guide, §8).
   Future<RaisedTicket> raiseTicket({
     required String subject,
     required String message,
     String? extraLabel,
     String? extraValue,
     String? subjectKey,
+    String? externalId,
   }) async {
     final extra = extraValue?.trim() ?? '';
     final label = extraLabel?.trim() ?? '';
@@ -360,6 +384,7 @@ class DavoDeskClient {
       _ => '$label: $extra\n\n$message',
     };
     final key = _uuid();
+    final id = externalId?.trim() ?? '';
     final raised = await _authed(
       (token) => _inTransit(
         () => _api.raiseTicket(
@@ -368,6 +393,7 @@ class DavoDeskClient {
           message: body,
           idempotencyKey: key,
           subjectKey: subjectKey,
+          externalId: id.isEmpty ? null : id,
         ),
       ),
     );

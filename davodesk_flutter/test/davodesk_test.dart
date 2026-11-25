@@ -355,14 +355,24 @@ void main() {
     final (:context, :api, :sockets, :events) = await host(
       tester,
       api: FakeApi()
-        ..tickets = [ticketJson('t0', updated: '2026-11-05T10:00:00.000Z')],
+        ..tickets = [
+          ticketJson(
+            't0',
+            updated: '2026-11-05T10:00:00.000Z',
+            lastMessage: teamReply('2026-11-05T10:00:00.000Z'),
+          ),
+        ],
     );
     // Read at initialize, for the badge before support is first opened.
     expect(DavoDesk.unread.value, 1);
 
     api.tickets = [
       ...api.tickets,
-      ticketJson('t1', updated: '2026-11-06T10:00:00.000Z'),
+      ticketJson(
+        't1',
+        updated: '2026-11-06T10:00:00.000Z',
+        lastMessage: teamReply('2026-11-06T10:00:00.000Z'),
+      ),
     ];
     DavoDesk.show(context);
     await tester.pumpAndSettle();
@@ -411,7 +421,13 @@ void main() {
       final (:context, :api, sockets: _, :events) = await host(
         tester,
         api: FakeApi()
-          ..tickets = [ticketJson('t0', updated: '2026-11-05T10:00:00.000Z')],
+          ..tickets = [
+            ticketJson(
+              't0',
+              updated: '2026-11-05T10:00:00.000Z',
+              lastMessage: teamReply('2026-11-05T10:00:00.000Z'),
+            ),
+          ],
       );
       DavoDesk.show(context);
       await tester.pumpAndSettle();
@@ -442,5 +458,205 @@ void main() {
       ),
     );
     expect(DavoDesk.logout, throwsStateError);
+  });
+
+  // App feedback, second round (spec §5): the count stays current.
+  testWidgets('refresh reads the requests again and updates unread', (
+    tester,
+  ) async {
+    final (context: _, :api, sockets: _, events: _) = await host(tester);
+    expect(DavoDesk.unread.value, 0);
+    final reads = api.ticketReads;
+
+    api.tickets = [
+      ticketJson(
+        't1',
+        updated: '2026-11-05T10:00:00.000Z',
+        lastMessage: teamReply('2026-11-05T10:00:00.000Z'),
+      ),
+    ];
+    await DavoDesk.refresh();
+    expect(api.ticketReads, reads + 1);
+    expect(DavoDesk.unread.value, 1);
+
+    // A read that fails leaves the count as it was, and throws nothing.
+    api.refuseNextTickets = 503;
+    await DavoDesk.refresh();
+    expect(api.ticketReads, reads + 2);
+    expect(DavoDesk.unread.value, 1);
+    await finish(tester);
+  });
+
+  testWidgets('while support is open, the requests are read again every 30 seconds, and not after '
+      'it closes', (tester) async {
+    final (:context, :api, sockets: _, events: _) = await host(tester);
+    final binding = TestWidgetsFlutterBinding.instance;
+    void become(List<AppLifecycleState> states) {
+      for (final state in states) {
+        binding.handleAppLifecycleStateChanged(state);
+      }
+    }
+
+    DavoDesk.show(context);
+    await tester.pumpAndSettle();
+    final opened = api.ticketReads;
+    await tester.pump(const Duration(seconds: 30));
+    expect(api.ticketReads, opened + 1);
+    await tester.pump(const Duration(seconds: 30));
+    expect(api.ticketReads, opened + 2);
+
+    // In the background, nothing.
+    become([.inactive, .hidden, .paused]);
+    final paused = api.ticketReads;
+    await tester.pump(const Duration(seconds: 30));
+    expect(api.ticketReads, paused);
+    // Coming back reads once on its own; then every 30 seconds again.
+    become([.hidden, .inactive, .resumed]);
+    await tester.pumpAndSettle();
+    final back = api.ticketReads;
+    await tester.pump(const Duration(seconds: 30));
+    expect(api.ticketReads, back + 1);
+
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    await tester.pumpAndSettle();
+    final closed = api.ticketReads;
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pump(const Duration(seconds: 30));
+    expect(api.ticketReads, closed);
+    await finish(tester);
+  });
+
+  // App feedback, second round (spec §7): the app raises a request itself, such as Report
+  // issue on a transaction, and the customer lands on it.
+  group('raiseTicket', () {
+    const id = '6a0000000000009bbc55';
+    FakeApi reporting() => FakeApi()
+      ..raisedTicketId = id
+      ..ticketsById = {id: ticketJson(id, subject: 'Report an issue')};
+
+    testWidgets(
+      'raiseTicket raises, opens the request with its banner, and tells events',
+      (tester) async {
+        final (:context, :api, sockets: _, :events) = await host(
+          tester,
+          api: reporting(),
+        );
+        Future<RaisedTicket> report(String message) => DavoDesk.raiseTicket(
+          context,
+          subject: 'Report an issue',
+          message: message,
+          externalId: 'tx:VP-8291',
+        );
+
+        final first = report('The transfer VP-8291 failed');
+        await tester.pumpAndSettle();
+        expect((await first).resumed, isFalse);
+        expect(api.raised.single.body['external_id'], 'tx:VP-8291');
+        expect(find.text('Sent. We’ll reply here.'), findsOneWidget);
+        expect(
+          events.whereType<DavoDeskTicketRaised>().single,
+          isA<DavoDeskTicketRaised>().having(
+            (e) => e.reference,
+            'reference',
+            '#9BBC55',
+          ),
+        );
+        Navigator.of(context).popUntil((route) => route.isFirst);
+        await tester.pumpAndSettle();
+
+        // A second report on the same transaction joins the first.
+        api.raiseResumes = true;
+        final second = report('It failed again');
+        await tester.pumpAndSettle();
+        expect((await second).resumed, isTrue);
+        expect(find.text('Added to your open request #9BBC55'), findsOneWidget);
+        expect(events.whereType<DavoDeskTicketRaised>(), hasLength(1));
+        await finish(tester);
+      },
+    );
+
+    testWidgets('in Assistant only, raiseTicket refuses and opens nothing', (
+      tester,
+    ) async {
+      final (:context, :api, sockets: _, :events) = await host(
+        tester,
+        api: reporting()..supportMode = 'assistant_only',
+      );
+      await expectLater(
+        DavoDesk.raiseTicket(
+          context,
+          subject: 'Report an issue',
+          message: 'It failed',
+        ),
+        throwsA(isA<DavoDeskNoRequests>()),
+      );
+      await tester.pumpAndSettle();
+      expect(api.raised, isEmpty);
+      expect(find.text('Acme'), findsOneWidget);
+      expect(events.whereType<DavoDeskOpened>(), isEmpty);
+      await finish(tester);
+    });
+
+    testWidgets('a failed raise throws and opens nothing', (tester) async {
+      final (:context, :api, sockets: _, :events) = await host(
+        tester,
+        api: reporting()..refuseNextRaise = 422,
+      );
+      await expectLater(
+        DavoDesk.raiseTicket(
+          context,
+          subject: 'Report an issue',
+          message: 'It failed',
+        ),
+        throwsA(isA<DavoDeskApiError>().having((e) => e.status, 'status', 422)),
+      );
+      await tester.pumpAndSettle();
+      expect(api.raised, hasLength(1));
+      expect(find.text('Acme'), findsOneWidget);
+      expect(events.whereType<DavoDeskTicketRaised>(), isEmpty);
+      await finish(tester);
+    });
+
+    testWidgets(
+      'a page gone before the raise ends still raises, and opens nothing',
+      (tester) async {
+        final (:context, :api, sockets: _, :events) = await host(
+          tester,
+          api: reporting(),
+        );
+        // The app's own page, which the customer leaves while the raise is on its way.
+        late BuildContext transaction;
+        unawaited(
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (inside) {
+                transaction = inside;
+                return const Scaffold(body: Text('Transfer VP-8291'));
+              },
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        api.holdConfig = Completer<void>();
+        final raising = DavoDesk.raiseTicket(
+          transaction,
+          subject: 'Report an issue',
+          message: 'It failed',
+          externalId: 'tx:VP-8291',
+        );
+        Navigator.of(transaction).pop();
+        await tester.pumpAndSettle();
+        expect(find.text('Transfer VP-8291'), findsNothing);
+
+        api.holdConfig!.complete();
+        await tester.pumpAndSettle();
+        expect((await raising).ticket.id, id);
+        expect(api.raised, hasLength(1));
+        expect(find.text('Acme'), findsOneWidget);
+        expect(find.text('Sent. We’ll reply here.'), findsNothing);
+        expect(events.whereType<DavoDeskTicketRaised>(), hasLength(1));
+        await finish(tester);
+      },
+    );
   });
 }

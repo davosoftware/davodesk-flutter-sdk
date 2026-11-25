@@ -3,6 +3,27 @@
 Taken from this repo by git until it is published; `flutter pub upgrade davodesk_flutter`
 brings in the newest.
 
+### 2026-11-23: App feedback, second round
+
+- `DavoDesk.raiseTicket(context, subject:, message:, subjectKey:, externalId:)` raises a
+  request from a screen of your own, such as Report issue on a transaction, and opens it
+  with the contact form's banner. A raise with the same `externalId` joins the customer's
+  open request with that id, and a request with an id is joined by nothing else. In
+  Assistant only it throws `DavoDeskNoRequests`. `DavoDeskClient.raiseTicket` takes
+  `externalId` too.
+- Unread counts only something new since the customer last opened a request: a reply from
+  the team, DavoDesk AI or an automation, or a rating request. A closed request no longer
+  counts, nor does the customer's own message, and a chat the customer is watching counts as
+  read.
+- `DavoDesk.refresh()` reads the requests and the unread count again; while support is open
+  they are read every 30 seconds, in the foreground.
+- While a chat waits for the team, its header reads "The team will reply here · #…".
+- The models read `LastMessage.sentAt`, and `TicketSummary.externalId` and
+  `CustomerTicket.externalId`.
+- `externalId` needs the DavoDesk API from 2026-11-23, which an older API refuses with a
+  `400`; the rest works on the API from 2026-11-16. That API also answers greetings and
+  thanks in the chat itself, and its attachment links last an hour.
+
 ### 2026-11-16: App feedback
 
 - A sent message shows at once as "Sending…", then as sent; one the server refuses shows

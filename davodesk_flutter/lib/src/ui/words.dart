@@ -8,6 +8,11 @@ String referenceOf(String id) =>
 /// The name a person on the team goes by when they have none.
 String teamName(String brand) => '$brand team';
 
+/// The banner on a request just raised: where the message went.
+String raisedNotice(RaisedTicket raised) => raised.resumed
+    ? 'Added to your open request ${referenceOf(raised.ticket.id)}'
+    : 'Sent. We’ll reply here.';
+
 /// The first word of [name], or null without one.
 String? firstNameOf(String? name) {
   final words = name?.trim().split(RegExp(r'\s+')) ?? const [];

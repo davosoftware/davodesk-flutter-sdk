@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../domain/models.dart' show RaisedTicket, RequestSubject;
+import '../../../domain/models.dart' show RequestSubject;
 import '../../core/scope.dart';
 import '../../core/support_shell.dart';
 import '../../theme.dart';
@@ -66,16 +66,10 @@ class _ContactPageState extends State<ContactPage> {
       scope.onRaised?.call(raised);
       scope.go(
         context,
-        TicketPlace(
-          raised.ticket.id,
-          notice: raised.resumed ? _addedTo(raised) : 'Sent. We’ll reply here.',
-        ),
+        TicketPlace(raised.ticket.id, notice: raisedNotice(raised)),
       );
     }
   }
-
-  static String _addedTo(RaisedTicket raised) =>
-      'Added to your open request ${referenceOf(raised.ticket.id)}';
 
   @override
   Widget build(BuildContext context) {
@@ -127,7 +121,7 @@ class _ContactPageState extends State<ContactPage> {
                             const SizedBox(height: 14),
                             StatusBanner(
                               raised.resumed
-                                  ? _addedTo(raised)
+                                  ? raisedNotice(raised)
                                   : 'Sent. We’ll reply in Chats.',
                             ),
                           ],

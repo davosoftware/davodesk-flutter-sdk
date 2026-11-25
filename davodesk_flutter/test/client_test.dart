@@ -140,7 +140,11 @@ void main() {
   test('unread follows refreshTickets and markSeen', () async {
     final (:client, :api, sockets: _, identities: _) = arrange();
     api.tickets = [
-      ticketJson('t1', updated: '2026-11-05T10:00:00.000Z'),
+      ticketJson(
+        't1',
+        updated: '2026-11-05T10:00:00.000Z',
+        lastMessage: teamReply('2026-11-05T10:00:00.000Z'),
+      ),
       ticketJson('t2'),
     ];
     await client.refreshTickets();
@@ -151,7 +155,11 @@ void main() {
     expect(client.unread.value, 0);
 
     api.tickets = [
-      ticketJson('t1', updated: '2026-11-06T08:00:00.000Z'),
+      ticketJson(
+        't1',
+        updated: '2026-11-06T08:00:00.000Z',
+        lastMessage: teamReply('2026-11-06T08:00:00.000Z'),
+      ),
       ticketJson('t2'),
     ];
     await client.refreshTickets();
@@ -233,6 +241,30 @@ void main() {
       'message': 'My card…',
       'subject_key': 'rsub_1',
     });
+    client.dispose();
+  });
+
+  // App feedback, second round (spec §6).
+  test('raiseTicket passes the external id on', () async {
+    final (:client, :api, sockets: _, identities: _) = arrange();
+    await client.raiseTicket(
+      subject: 'Report an issue',
+      message: 'The transfer failed',
+      externalId: ' tx:VP-8291 ',
+    );
+    expect(api.raised.last.body, {
+      'subject': 'Report an issue',
+      'message': 'The transfer failed',
+      'external_id': 'tx:VP-8291',
+    });
+
+    // A blank id is none.
+    await client.raiseTicket(
+      subject: 'Report an issue',
+      message: 'Still failing',
+      externalId: '  ',
+    );
+    expect(api.raised.last.body.containsKey('external_id'), isFalse);
     client.dispose();
   });
 

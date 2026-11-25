@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'client.dart';
 import 'data/repositories/session_repository.dart';
-import 'domain/models.dart' show ChannelConfig;
+import 'domain/models.dart' show ChannelConfig, RaisedTicket;
 import 'ui/core/scope.dart';
 import 'ui/core/support_shell.dart';
 import 'ui/features/contact/contact_page.dart';
@@ -52,7 +52,7 @@ final class const DavoDeskClosed() extends DavoDeskEvent {
   this;
 }
 
-/// How many conversations changed since the customer last looked: [count].
+/// How many conversations have something new since the customer last looked: [count].
 final class const DavoDeskUnread(final int count) extends DavoDeskEvent {
   /// Creates the event.
   this;
@@ -156,8 +156,38 @@ abstract final class DavoDesk {
   static Future<void> openTicket(BuildContext context, String ticketId) =>
       _support.open(context, TicketPage(id: ticketId));
 
-  /// How many conversations changed since the customer last looked: for a badge.
+  /// Raises a request from the app, such as from a Report issue button on a transaction,
+  /// and opens it with the contact form's banner while [context] is still mounted.
+  ///
+  /// [subjectKey] is the key of one of the brand's request subjects, sent while [subject]
+  /// is its label. [externalId] is the app's own id for what the request is about, such
+  /// as `tx:VP-8291`: a raise with the same id joins the customer's open request with that
+  /// id instead of starting another; it needs the API from 2026-11-23. It tells [events]
+  /// as the contact form does. It throws [DavoDeskNoRequests] when the brand only answers
+  /// from its articles, and the API's error when the raise is refused.
+  static Future<RaisedTicket> raiseTicket(
+    BuildContext context, {
+    required String subject,
+    required String message,
+    String? subjectKey,
+    String? externalId,
+  }) => _support.raise(
+    context,
+    subject: subject,
+    message: message,
+    subjectKey: subjectKey,
+    externalId: externalId,
+  );
+
+  /// How many conversations have something new since the customer last looked, a reply or
+  /// a rating request: for a badge.
   static ValueListenable<int> get unread => _support.client.unread;
+
+  /// Reads the customer's requests again, and [unread] with them: when the app knows
+  /// something changed, such as on a push notification. It completes once the read is
+  /// done, and normally when the read fails. While support is open, they are read again
+  /// every 30 seconds anyway.
+  static Future<void> refresh() => _support.refresh();
 
   /// Support's events: opened, closed, unread, a raised ticket, and errors.
   static Stream<DavoDeskEvent> get events => _support.events.stream;
@@ -179,6 +209,11 @@ class _Support {
   final events = StreamController<DavoDeskEvent>.broadcast();
   final _routes = <Route<void>>[];
   late final StreamSubscription<SessionState> _sessionChanges;
+
+  /// How often the requests are read again while support is open: the API sends no live
+  /// ticket events (app feedback, second round, spec §5).
+  static const rereadEvery = Duration(seconds: 30);
+  Timer? _rereads;
   String? _announced;
   bool _toldTokenFailed = false;
 
@@ -191,6 +226,32 @@ class _Support {
       _emit(DavoDeskError('CHANNEL_UNAVAILABLE', '$error'));
       return null;
     }
+  }
+
+  /// Reads the requests again; one that fails changes nothing.
+  Future<void> refresh() => client.refreshTickets().catchError((Object _) {});
+
+  Future<RaisedTicket> raise(
+    BuildContext context, {
+    required String subject,
+    required String message,
+    String? subjectKey,
+    String? externalId,
+  }) async {
+    final config = await client.configForOpening();
+    if (config.answersOnly) throw const DavoDeskNoRequests();
+    final raised = await client.raiseTicket(
+      subject: subject,
+      message: message,
+      subjectKey: subjectKey,
+      externalId: externalId,
+    );
+    _announce(raised.ticket.id);
+    if (context.mounted) {
+      final notice = raisedNotice(raised);
+      _push(context, config, TicketPage(id: raised.ticket.id, notice: notice));
+    }
+    return raised;
   }
 
   Future<void> open(BuildContext context, Widget page) async {
@@ -215,7 +276,11 @@ class _Support {
         ),
       ),
     );
-    if (_routes.isEmpty) _emit(const DavoDeskOpened());
+    if (_routes.isEmpty) {
+      _emit(const DavoDeskOpened());
+      _rereads?.cancel();
+      _rereads = Timer.periodic(rereadEvery, (_) => _reread());
+    }
     _routes.add(route);
     unawaited(
       Navigator.of(context).push(route).whenComplete(() => _gone(route)),
@@ -237,12 +302,29 @@ class _Support {
 
   void _gone(Route<void> route) {
     if (!_routes.remove(route)) return;
-    if (_routes.isEmpty) _emit(const DavoDeskClosed());
+    if (_routes.isEmpty) {
+      _stopRereads();
+      _emit(const DavoDeskClosed());
+    }
+  }
+
+  /// A read while the app is in the foreground; with no state reported yet, as in tests,
+  /// it reads too.
+  void _reread() {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state != null && state != AppLifecycleState.resumed) return;
+    unawaited(refresh());
+  }
+
+  void _stopRereads() {
+    _rereads?.cancel();
+    _rereads = null;
   }
 
   Future<void> logout() async {
     final routes = [..._routes];
     _routes.clear();
+    _stopRereads();
     for (final route in routes.reversed) {
       if (route.isActive) route.navigator?.removeRoute(route);
     }
@@ -282,6 +364,7 @@ class _Support {
   }
 
   void dispose() {
+    _stopRereads();
     client.unread.removeListener(_onUnread);
     client.conversation.removeListener(_onConversation);
     client.dispose();

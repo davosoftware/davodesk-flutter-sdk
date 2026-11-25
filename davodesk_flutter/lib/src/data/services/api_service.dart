@@ -114,13 +114,15 @@ class DavoDeskApi {
   /// Raises a ticket, or adds to the open one (then [RaisedTicket.resumed] is true).
   ///
   /// The same [idempotencyKey] on a retry never adds the message twice. [subjectKey]
-  /// names one of the brand's request subjects.
+  /// names one of the brand's request subjects. [externalId] is the app's own id for what
+  /// the request is about: a raise with one joins only an open request with the same id.
   Future<RaisedTicket> raiseTicket(
     String token, {
     required String subject,
     required String message,
     required String idempotencyKey,
     String? subjectKey,
+    String? externalId,
   }) async {
     final json = await _call(
       'POST',
@@ -130,6 +132,7 @@ class DavoDeskApi {
         'subject': subject,
         'message': message,
         'subject_key': ?subjectKey,
+        'external_id': ?externalId,
       },
       headers: {'Idempotency-Key': idempotencyKey},
     );
