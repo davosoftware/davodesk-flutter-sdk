@@ -236,7 +236,8 @@ class ConversationViewModel extends ChangeNotifier {
       choices: ended == null ? chat.options : const [],
       confirming: confirming,
       offerTeam: ended == null && chat.status == 'bot' && !confirming,
-      reconnecting: chat.connection == .reconnecting,
+      // A refused chat doesn't come back, though it was reconnecting when refused.
+      reconnecting: chat.connection == .reconnecting && !notOffered,
       limited: chat.limitedFor != null,
       endedLine: closed
           ? 'This chat was closed.'

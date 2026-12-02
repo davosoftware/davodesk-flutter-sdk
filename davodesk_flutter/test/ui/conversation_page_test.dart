@@ -341,6 +341,30 @@ void main() {
     await page.finish(tester);
   });
 
+  // As it happens (Review Focus 4): the switch cuts the live chat, which comes back and is
+  // refused.
+  testWidgets('a chat cut, then refused, no longer says Reconnecting…', (
+    tester,
+  ) async {
+    final (page, socket) = await open(tester);
+    socket.trigger('disconnect', 'io server disconnect');
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Reconnecting…'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    socket
+      ..trigger('chat_error', {'code': 'ASSISTANT_ONLY'})
+      ..trigger('disconnect', 'io server disconnect');
+    await tester.pumpAndSettle();
+    expect(find.text('Chat isn’t offered here.'), findsOneWidget);
+    expect(find.text('Reconnecting…'), findsNothing);
+    final connects = socket.connects;
+    await tester.pump(const Duration(minutes: 1));
+    expect(socket.connects, connects);
+    expect(page.sockets, hasLength(1));
+    await page.finish(tester);
+  });
+
   // App feedback, third round (spec §2).
   testWidgets('the chat shows a day line, and a time under each run', (
     tester,
