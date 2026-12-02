@@ -341,6 +341,33 @@ void main() {
     await page.finish(tester);
   });
 
+  // App feedback, third round (spec §2).
+  testWidgets('the chat shows a day line, and a time under each run', (
+    tester,
+  ) async {
+    final (page, _) = await open(
+      tester,
+      first: snapshot(
+        messages: [
+          {...bot('m1', 'Hello'), 'sent_at': phoneTime(1, 9, 0)},
+          {...me('m2', 'My card was declined'), 'sent_at': phoneTime(0, 14, 5)},
+          {...me('m3', 'Twice, in fact'), 'sent_at': phoneTime(0, 14, 6)},
+        ],
+      ),
+    );
+    expect(find.text('Yesterday'), findsOneWidget);
+    expect(find.text('Today'), findsOneWidget);
+    expect(find.text('9:00 AM'), findsOneWidget);
+    // Two quick messages share one time, under the second.
+    expect(find.text('2:05 PM'), findsNothing);
+    expect(find.text('2:06 PM'), findsOneWidget);
+    double top(String text) => tester.getTopLeft(find.text(text)).dy;
+    expect(top('Yesterday'), lessThan(top('Hello')));
+    expect(top('Today'), lessThan(top('My card was declined')));
+    expect(top('2:06 PM'), greaterThan(top('Twice, in fact')));
+    await page.finish(tester);
+  });
+
   testWidgets('a message arriving twice shows once', (tester) async {
     final (page, socket) = await open(tester);
     socket

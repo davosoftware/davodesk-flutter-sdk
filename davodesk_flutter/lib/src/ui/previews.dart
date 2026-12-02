@@ -82,7 +82,7 @@ const _home = HomeState(
   ],
 );
 
-const _messages = MessagesState(
+final _messages = MessagesState(
   brandName: 'Davopay',
   rows: [
     MessageRow(
@@ -91,7 +91,7 @@ const _messages = MessagesState(
       status: 'pending',
       reference: '#9BBC55',
       line: 'Mara: The refund is back on your card',
-      day: '9 Nov',
+      when: DateTime(2026, 11, 9, 10, 5),
       unread: true,
       answeredBy: 'Mara',
     ),
@@ -101,7 +101,7 @@ const _messages = MessagesState(
       status: 'resolved',
       reference: '#A31F07',
       line: 'You: Thanks, it arrived',
-      day: '4 Nov',
+      when: DateTime(2026, 11, 4, 16, 20),
     ),
   ],
 );

@@ -35,27 +35,6 @@ String oneLine(String text, {int max = 140}) {
   return line.length > max ? line.substring(0, max) : line;
 }
 
-const _months = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
-
-/// A day as the web widget's lists write it, such as "5 Nov".
-String dayOf(DateTime when) {
-  final local = when.toLocal();
-  return '${local.day} ${_months[local.month - 1]}';
-}
-
 /// Who wrote a message: "You", the AI's name, the person's name, or the brand's team,
 /// never "Staff".
 String speakerName(

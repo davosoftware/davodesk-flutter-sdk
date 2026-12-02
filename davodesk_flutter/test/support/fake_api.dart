@@ -51,6 +51,19 @@ Map<String, Object?> teamReply(String at) => {
   'sent_at': at,
 };
 
+/// The server's time, in UTC, for [hour]:[minute] on the phone's own day [daysBack] days
+/// ago: what Today, Yesterday and the times read (app feedback, third round, spec §2).
+String phoneTime(int daysBack, int hour, int minute) {
+  final now = DateTime.now();
+  return DateTime(
+    now.year,
+    now.month,
+    now.day - daysBack,
+    hour,
+    minute,
+  ).toUtc().toIso8601String();
+}
+
 /// The DavoDesk API for one channel, answering as the real one does.
 class FakeApi {
   /// The brand's support mode.

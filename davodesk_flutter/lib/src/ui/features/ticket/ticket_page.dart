@@ -8,6 +8,7 @@ import '../../widgets/page_bar.dart';
 import '../../widgets/recover.dart';
 import '../../widgets/state_chip.dart';
 import '../../widgets/status_banner.dart';
+import '../conversation/conversation_view_model.dart';
 import 'ticket_view_model.dart';
 
 /// One of the customer's tickets.
@@ -148,12 +149,17 @@ class TicketView extends StatelessWidget {
                             ),
                           ),
                           for (final item in state.items)
-                            MessageBubble(
-                              key: ValueKey(item.id),
-                              item: item,
-                              maxWidth: box.maxWidth - 28,
-                              onOpenFile: onOpenFile,
-                            ),
+                            switch (item) {
+                              BubbleItem() => MessageBubble(
+                                key: ValueKey(item.id),
+                                item: item,
+                                maxWidth: box.maxWidth - 28,
+                                onOpenFile: onOpenFile,
+                              ),
+                              DayItem(:final label) => DayLine(label),
+                              // A request's messages are bubbles and day lines only.
+                              JoinedItem() || TypingItem() => const SizedBox(),
+                            },
                           if (state.askRating) _RatingCard(onRate: onRate),
                           if (state.reopenable)
                             Wrap(

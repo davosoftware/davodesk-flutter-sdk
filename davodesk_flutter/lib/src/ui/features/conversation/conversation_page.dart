@@ -190,6 +190,7 @@ class _ConversationViewState extends State<ConversationView> {
   static String _keyOf(ChatItem item) => switch (item) {
     BubbleItem(:final id) => id,
     JoinedItem() => 'joined',
+    DayItem(:final label) => 'day:$label',
     TypingItem() => _typing,
   };
 
@@ -201,7 +202,8 @@ class _ConversationViewState extends State<ConversationView> {
       !_firstShown!.contains(_keyOf(item)) &&
       switch (item) {
         BubbleItem(mine: true, status: BubbleStatus.sent) ||
-        JoinedItem() => false,
+        JoinedItem() ||
+        DayItem() => false,
         BubbleItem() || TypingItem() => true,
       };
 
@@ -382,6 +384,7 @@ class _ConversationViewState extends State<ConversationView> {
               style: small,
             ),
           ),
+          DayItem(:final label) => DayLine(label),
           TypingItem() => TypingBubble(
             key: const ValueKey('typing'),
             item: item,

@@ -9,6 +9,7 @@ import '../../../domain/chat_events.dart' show ResetEvent, TypingBy;
 import '../../../domain/conversation.dart' show reduce;
 import '../../../domain/models.dart';
 import '../../core/scope.dart';
+import '../../when.dart';
 import '../../words.dart';
 
 final _log = Logger('DavoDesk');
@@ -35,7 +36,8 @@ sealed class ChatItem {
 /// A message: the customer's ([mine]), a person's under their [label], or the bot's. The
 /// first of a run of the bot's ([head]) shows the brand's tile ([logoUrl], else the
 /// initial of [brand]), the bot's name as its [label], and ✦ when the AI wrote it ([ai]).
-/// With the articles it came from and its files.
+/// With the articles it came from and its files. [time] is the server's, under a run's
+/// last message only (app feedback, third round, spec §2).
 final class const BubbleItem({
   required final String id,
   required final String text,
@@ -49,6 +51,7 @@ final class const BubbleItem({
   final List<Attachment> files = const [],
   final BubbleStatus status = BubbleStatus.sent,
   final String? clientId,
+  final DateTime? time,
 }) extends ChatItem {
   /// Creates a [BubbleItem].
   this;
@@ -70,6 +73,13 @@ enum BubbleStatus {
 /// "{name} joined".
 final class const JoinedItem(final String name) extends ChatItem {
   /// Creates a [JoinedItem].
+  this;
+}
+
+/// The line above a day's first message: "Today", "Yesterday", or its date (app
+/// feedback, third round, spec §2).
+final class const DayItem(final String label) extends ChatItem {
+  /// Creates a [DayItem].
   this;
 }
 
@@ -170,6 +180,9 @@ class ConversationViewModel extends ChangeNotifier {
         ? -1
         : (firstStaff >= 0 ? firstStaff : chat.messages.length);
     final heads = botHeads(chat.messages);
+    final starts = dayStarts(chat.messages);
+    final ends = runEnds(chat.messages);
+    final now = DateTime.now();
     return ConversationState(
       title: person ?? ai,
       subtitle: closed
@@ -187,6 +200,7 @@ class ConversationViewModel extends ChangeNotifier {
       notice: _config.chatNotice,
       items: [
         for (final (index, message) in chat.messages.indexed) ...[
+          if (starts[index]) DayItem(dayLabel(message.sentAt!, now)),
           if (index == joinedAt) JoinedItem(person!),
           bubbleOf(
             message,
@@ -194,6 +208,7 @@ class ConversationViewModel extends ChangeNotifier {
             ai: ai,
             logoUrl: _config.logoUrl,
             head: heads[index],
+            time: ends[index] ? message.sentAt : null,
           ),
         ],
         if (joinedAt == chat.messages.length) JoinedItem(person!),
@@ -342,6 +357,7 @@ BubbleItem bubbleOf(
   required String ai,
   String? logoUrl,
   bool head = false,
+  DateTime? time,
 }) {
   final bot = message.senderType == SenderType.bot;
   return BubbleItem(
@@ -364,5 +380,6 @@ BubbleItem bubbleOf(
     logoUrl: bot ? logoUrl : null,
     sources: [for (final source in message.botSources) source.title],
     files: message.attachments,
+    time: time,
   );
 }

@@ -158,6 +158,33 @@ void main() {
     },
   );
 
+  // App feedback, third round (spec §2).
+  testWidgets(
+    'a row from yesterday says Yesterday, and one from today its time',
+    (tester) async {
+      final page = await pumpPage(
+        tester,
+        MessagesPage.new,
+        api: FakeApi()
+          ..tickets = [
+            ticketJson(
+              'a00000000000a31f07',
+              subject: 'Withdrawal',
+              updated: phoneTime(1, 9, 0),
+            ),
+            ticketJson(
+              '6a0000000000009bbc55',
+              subject: 'Refund',
+              updated: phoneTime(0, 14, 5),
+            ),
+          ],
+      );
+      expect(find.text('Yesterday'), findsOneWidget);
+      expect(find.text('2:05 PM'), findsOneWidget);
+      await page.finish(tester);
+    },
+  );
+
   testWidgets('nothing overflows at 200 % text', (tester) async {
     final page = await pumpPage(
       tester,

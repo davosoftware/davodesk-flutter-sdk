@@ -177,6 +177,35 @@ void main() {
     await closed.finish(tester);
   });
 
+  // App feedback, third round (spec §2).
+  testWidgets("a request's messages show day lines and times", (tester) async {
+    final page = await openTicket(
+      tester,
+      withTicket({
+        'messages': [
+          {
+            'id': 'm1',
+            'sender_type': 'end_user',
+            'content': 'Where is my refund?',
+            'sent_at': phoneTime(1, 9, 0),
+          },
+          {
+            'id': 'm3',
+            'sender_type': 'staff',
+            'sender_display_name': 'Mara',
+            'content': 'It is back on your card.',
+            'sent_at': phoneTime(0, 14, 5),
+          },
+        ],
+      }),
+    );
+    expect(find.text('Yesterday'), findsOneWidget);
+    expect(find.text('Today'), findsOneWidget);
+    expect(find.text('9:00 AM'), findsOneWidget);
+    expect(find.text('2:05 PM'), findsOneWidget);
+    await page.finish(tester);
+  });
+
   testWidgets('a closed ticket shows the closed line, and Start a new chat', (
     tester,
   ) async {

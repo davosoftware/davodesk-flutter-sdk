@@ -8,14 +8,14 @@ import '../../words.dart';
 final _log = Logger('DavoDesk');
 
 /// One conversation in the list; [answeredBy] is the person on the team who wrote
-/// last, if one did.
+/// last, if one did, and [when] is when it last changed.
 class const MessageRow({
   required final String id,
   required final String subject,
   required final String status,
   required final String reference,
   final String line = '',
-  final String day = '',
+  final DateTime? when,
   final bool unread = false,
   final String? answeredBy,
 }) {
@@ -71,10 +71,7 @@ class MessagesViewModel extends ChangeNotifier {
             brand: _config.brandName,
             aiName: _config.aiAgentName,
           ),
-          day: switch (ticket.updatedAt) {
-            final at? => dayOf(at),
-            null => '',
-          },
+          when: ticket.updatedAt,
           unread: _client.isUnread(ticket),
           answeredBy: switch (ticket.lastMessage) {
             LastMessage(senderType: .staff, :final senderDisplayName) =>

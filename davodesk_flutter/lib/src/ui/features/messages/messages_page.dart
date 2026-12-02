@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/scope.dart';
 import '../../theme.dart';
+import '../../when.dart';
 import '../../widgets/brand_tile.dart';
 import '../../widgets/recover.dart';
 import '../../widgets/state_chip.dart';
@@ -290,10 +291,11 @@ class _ConversationRow extends StatelessWidget {
                           ),
                         ),
                       ),
-                      Text(
-                        row.day,
-                        style: TextStyle(color: colors.ink3, fontSize: 12),
-                      ),
+                      if (row.when case final at?)
+                        Text(
+                          rowWhen(context, at, DateTime.now()),
+                          style: TextStyle(color: colors.ink3, fontSize: 12),
+                        ),
                     ],
                   ),
                   if (row.line.isNotEmpty)
