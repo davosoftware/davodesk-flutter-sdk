@@ -177,6 +177,34 @@ void main() {
     await closed.finish(tester);
   });
 
+  // App feedback, third round (spec §3): one open chat at a time.
+  testWidgets(
+    'a closed request offers Continue your open chat while one is open',
+    (tester) async {
+      final page = await openTicket(
+        tester,
+        withTicket({'status': 'closed'})
+          ..openChat = {
+            'ticket_id': null,
+            'last_activity_at': '2026-12-01T10:00:00.000Z',
+          },
+      );
+      // The list's read tells of the open chat; the page follows it.
+      await page.client.refreshTickets();
+      await tester.pumpAndSettle();
+      expect(find.text('Start a new chat'), findsNothing);
+      await tester.tap(find.text('Continue your open chat'));
+      expect(page.went, [
+        isA<ConversationPlace>().having(
+          (place) => place.fresh,
+          'fresh',
+          isFalse,
+        ),
+      ]);
+      await page.finish(tester);
+    },
+  );
+
   // App feedback, third round (spec §2).
   testWidgets("a request's messages show day lines and times", (tester) async {
     final page = await openTicket(

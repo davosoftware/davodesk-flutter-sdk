@@ -158,6 +158,40 @@ void main() {
     },
   );
 
+  // App feedback, third round (spec §3): one open chat at a time.
+  testWidgets('with an open chat, the Chats button says Continue your open chat and opens it '
+      'without starting anew', (tester) async {
+    final page = await pumpPage(
+      tester,
+      MessagesPage.new,
+      api: withTickets()
+        ..openChat = {
+          'ticket_id': null,
+          'last_activity_at': '2026-12-01T10:00:00.000Z',
+        },
+    );
+    expect(find.text('Start a new chat'), findsNothing);
+    await tester.tap(
+      find.widgetWithText(FilledButton, 'Continue your open chat'),
+    );
+    expect(page.went, [
+      isA<ConversationPlace>().having((place) => place.fresh, 'fresh', isFalse),
+    ]);
+    await page.finish(tester);
+  });
+
+  testWidgets('without one, Start a new chat starts a fresh chat', (
+    tester,
+  ) async {
+    final page = await pumpPage(tester, MessagesPage.new, api: withTickets());
+    expect(find.text('Continue your open chat'), findsNothing);
+    await tester.tap(find.widgetWithText(FilledButton, 'Start a new chat'));
+    expect(page.went, [
+      isA<ConversationPlace>().having((place) => place.fresh, 'fresh', isTrue),
+    ]);
+    await page.finish(tester);
+  });
+
   // App feedback, third round (spec §2).
   testWidgets(
     'a row from yesterday says Yesterday, and one from today its time',

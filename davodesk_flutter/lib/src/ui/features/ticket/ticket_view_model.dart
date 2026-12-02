@@ -10,7 +10,9 @@ import '../conversation/conversation_view_model.dart';
 final _log = Logger('DavoDesk');
 
 /// What a ticket shows; [offersChat] is false for a brand that only answers from its
-/// articles, whose requests are read only.
+/// articles, whose requests are read only. With [hasOpenChat], a closed ticket offers to
+/// continue the customer's open chat rather than start another (app feedback, third
+/// round, spec §3).
 class const TicketState({
   final String subject = '',
   final String status = 'open',
@@ -19,6 +21,7 @@ class const TicketState({
   final bool askRating = false,
   final bool reopenable = false,
   final bool offersChat = true,
+  final bool hasOpenChat = false,
   final bool loading = true,
   final bool failed = false,
 }) {
@@ -35,7 +38,9 @@ class const TicketState({
 /// A ticket's state: its conversation, the rating if the team asked, Reopen if allowed.
 class TicketViewModel extends ChangeNotifier {
   /// Creates the view model for the ticket [_id] over [_client].
-  TicketViewModel(this._client, this._config, this._id);
+  TicketViewModel(this._client, this._config, this._id) {
+    _client.openChat.addListener(notifyListeners);
+  }
 
   final DavoDeskClient _client;
   final ChannelConfig _config;
@@ -72,6 +77,7 @@ class TicketViewModel extends ChangeNotifier {
       // Nothing reaches the team in Assistant only (app feedback, third round, §1).
       reopenable: ticket.reopenable && !_config.answersOnly,
       offersChat: !_config.answersOnly,
+      hasOpenChat: _client.openChat.value != null,
       loading: false,
     );
   }
@@ -99,5 +105,11 @@ class TicketViewModel extends ChangeNotifier {
       _failed = true;
     }
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _client.openChat.removeListener(notifyListeners);
+    super.dispose();
   }
 }

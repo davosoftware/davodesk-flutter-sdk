@@ -206,10 +206,15 @@ class TicketView extends StatelessWidget {
                     padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
                     child: SizedBox(
                       width: double.infinity,
-                      child: state.closed
+                      child: state.closed && !state.hasOpenChat
                           ? FilledButton(
                               onPressed: onStartNew,
                               child: const Text('Start a new chat'),
+                            )
+                          : state.closed
+                          ? FilledButton(
+                              onPressed: onContinue,
+                              child: const Text('Continue your open chat'),
                             )
                           : FilledButton(
                               onPressed: onContinue,

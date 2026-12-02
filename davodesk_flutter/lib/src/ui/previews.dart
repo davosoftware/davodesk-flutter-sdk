@@ -131,6 +131,7 @@ Widget _messagesView(Brightness brightness, MessagesState state) => _screen(
     state: state,
     onOpen: (_) {},
     onNew: () {},
+    onContinue: () {},
     onRetry: () {},
     onBack: () {},
   ),

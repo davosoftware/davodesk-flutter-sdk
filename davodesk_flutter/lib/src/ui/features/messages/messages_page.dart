@@ -48,6 +48,7 @@ class _MessagesPageState extends State<MessagesPage> {
           if (context.mounted) scope.go(context, TicketPlace(id));
         },
         onNew: () => scope.go(context, const ConversationPlace(fresh: true)),
+        onContinue: () => scope.go(context, const ConversationPlace()),
         onRetry: model.load,
         onBack: () => Navigator.maybePop(context),
       ),
@@ -55,7 +56,8 @@ class _MessagesPageState extends State<MessagesPage> {
   }
 }
 
-/// The customer's chats, drawn from [state], with Start a new chat at the bottom.
+/// The customer's chats, drawn from [state], with Start a new chat at the bottom, or
+/// Continue your open chat while they have one.
 class MessagesView extends StatelessWidget {
   /// Creates the view.
   const MessagesView({
@@ -63,6 +65,7 @@ class MessagesView extends StatelessWidget {
     required this.state,
     required this.onOpen,
     required this.onNew,
+    required this.onContinue,
     required this.onRetry,
     required this.onBack,
   });
@@ -75,6 +78,9 @@ class MessagesView extends StatelessWidget {
 
   /// Starts a new chat.
   final VoidCallback onNew;
+
+  /// Goes on in the customer's open chat.
+  final VoidCallback onContinue;
 
   /// Loads again after a failure.
   final VoidCallback onRetry;
@@ -125,10 +131,15 @@ class MessagesView extends StatelessWidget {
                     padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
                     child: SizedBox(
                       width: double.infinity,
-                      child: FilledButton(
-                        onPressed: onNew,
-                        child: const Text('Start a new chat'),
-                      ),
+                      child: state.hasOpenChat
+                          ? FilledButton(
+                              onPressed: onContinue,
+                              child: const Text('Continue your open chat'),
+                            )
+                          : FilledButton(
+                              onPressed: onNew,
+                              child: const Text('Start a new chat'),
+                            ),
                     ),
                   ),
               ],

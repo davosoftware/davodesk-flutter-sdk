@@ -205,6 +205,35 @@ void main() {
     client.dispose();
   });
 
+  // App feedback, third round (spec §3).
+  test('refreshTickets keeps the open chat, and logout forgets it', () async {
+    final (:client, :api, sockets: _, identities: _) = arrange();
+    api.openChat = {
+      'ticket_id': null,
+      'last_activity_at': '2026-12-01T10:00:00.000Z',
+    };
+    await client.refreshTickets();
+    expect(client.openChat.value?.ticketId, isNull);
+    expect(
+      client.openChat.value?.lastActivityAt,
+      DateTime.utc(2026, 12, 1, 10),
+    );
+
+    api.openChat = null;
+    await client.refreshTickets();
+    expect(client.openChat.value, isNull);
+
+    api.openChat = {
+      'ticket_id': 't1',
+      'last_activity_at': '2026-12-01T10:05:00.000Z',
+    };
+    await client.refreshTickets();
+    expect(client.openChat.value?.ticketId, 't1');
+    await client.logout();
+    expect(client.openChat.value, isNull);
+    client.dispose();
+  });
+
   test('opening a merged ticket follows it, and marks both seen', () async {
     final (:client, :api, sockets: _, identities: _) = arrange();
     api.ticketsById = {

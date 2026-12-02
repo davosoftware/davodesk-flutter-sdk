@@ -94,6 +94,33 @@ void main() {
     await finish(tester);
   });
 
+  // App feedback, third round (spec §3, Review Focus 5): no second chat.
+  testWidgets(
+    'Continue your open chat goes on in the chat Home opened, with no new one',
+    (tester) async {
+      final (:context, api: _, :sockets, events: _) = await host(
+        tester,
+        api: FakeApi()
+          ..openChat = {
+            'ticket_id': null,
+            'last_activity_at': '2026-12-01T10:00:00.000Z',
+          },
+      );
+      DavoDesk.show(context);
+      await tester.pumpAndSettle();
+      expect(sockets, hasLength(1));
+      await tester.tap(find.text('Chat with us'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue your open chat'));
+      await tester.pumpAndSettle();
+      // The chat, on the connection Home opened.
+      expect(find.text('Ask a question…'), findsOneWidget);
+      expect(sockets, hasLength(1));
+      expect(sockets.single.disconnects, 0);
+      await finish(tester);
+    },
+  );
+
   testWidgets('a row on Home leads to its page, and back comes back', (
     tester,
   ) async {

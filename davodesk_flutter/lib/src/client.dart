@@ -129,6 +129,7 @@ class DavoDeskClient {
   final _conversation = ValueNotifier(const Conversation());
   final _tickets = ValueNotifier<List<TicketSummary>>(const []);
   final _unread = ValueNotifier(0);
+  final _openChat = ValueNotifier<OpenChat?>(null);
 
   /// How long typing lasts when it is not said again.
   static const typingLasts = Duration(seconds: 8);
@@ -176,6 +177,11 @@ class DavoDeskClient {
   /// How many tickets have something new since the customer last looked, a reply or a
   /// rating request: for a badge.
   ValueListenable<int> get unread => _unread;
+
+  /// The customer's open chat as of the last [refreshTickets], null when they have none:
+  /// while there is one, support offers to continue it rather than start another (app
+  /// feedback, third round, spec §3).
+  ValueListenable<OpenChat?> get openChat => _openChat;
 
   /// The customer's name, once their session is open.
   String? get customerName => switch (_session.state) {
@@ -256,6 +262,7 @@ class DavoDeskClient {
   Future<void> refreshTickets() async {
     final list = await _authed(_api.tickets);
     _tickets.value = List.unmodifiable(list.tickets);
+    _openChat.value = list.openChat;
     _recount();
     await _handOver();
   }
@@ -457,6 +464,7 @@ class DavoDeskClient {
     _handedOver = false;
     _tickets.value = const [];
     _unread.value = 0;
+    _openChat.value = null;
     _conversation.value = const Conversation();
     _hasHelpCentre = null;
   }
@@ -473,6 +481,7 @@ class DavoDeskClient {
     _conversation.dispose();
     _tickets.dispose();
     _unread.dispose();
+    _openChat.dispose();
   }
 
   Future<ChannelConfig> _readConfig() async {

@@ -26,7 +26,9 @@ class const MessageRow({
 /// What Messages shows; a row nobody on the team answered last shows the brand's tile
 /// ([logoUrl], else the initial of [brandName]), as the chat's header does (app
 /// feedback spec §6). [offersChat] is false for a brand that only answers from its
-/// articles: its old requests show, with no way to start a chat.
+/// articles: its old requests show, with no way to start a chat. With [hasOpenChat], the
+/// customer continues that chat rather than start another (app feedback, third round,
+/// spec §3).
 class const MessagesState({
   final List<MessageRow> rows = const [],
   final bool loading = false,
@@ -34,6 +36,7 @@ class const MessagesState({
   final String brandName = '',
   final String? logoUrl,
   final bool offersChat = true,
+  final bool hasOpenChat = false,
 }) {
   /// Creates a [MessagesState].
   this;
@@ -48,7 +51,11 @@ class MessagesViewModel extends ChangeNotifier {
 
   final DavoDeskClient _client;
   final ChannelConfig _config;
-  late final _changes = Listenable.merge([_client.tickets, _client.unread]);
+  late final _changes = Listenable.merge([
+    _client.tickets,
+    _client.unread,
+    _client.openChat,
+  ]);
   bool _loading = true;
   bool _failed = false;
 
@@ -90,6 +97,7 @@ class MessagesViewModel extends ChangeNotifier {
     brandName: _config.brandName,
     logoUrl: _config.logoUrl,
     offersChat: !_config.answersOnly,
+    hasOpenChat: _client.openChat.value != null,
   );
 
   /// Reads the tickets again.
