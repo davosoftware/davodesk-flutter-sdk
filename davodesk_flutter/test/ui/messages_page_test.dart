@@ -139,6 +139,25 @@ void main() {
     await page.finish(tester);
   });
 
+  // App feedback, third round (spec §1): old requests stay readable, and nothing
+  // reaches the team.
+  testWidgets(
+    'in Assistant only, the Chats page lists old requests with no Start a new chat',
+    (tester) async {
+      final page = await pumpPage(
+        tester,
+        MessagesPage.new,
+        api: withTickets()..supportMode = 'assistant_only',
+      );
+      expect(find.text('Virtual card refund'), findsOneWidget);
+      expect(find.text('Withdrawal to my bank account'), findsOneWidget);
+      expect(find.byKey(const Key('unread')), findsNWidgets(2));
+      expect(find.text('Start a new chat'), findsNothing);
+      expect(find.byType(FilledButton), findsNothing);
+      await page.finish(tester);
+    },
+  );
+
   testWidgets('nothing overflows at 200 % text', (tester) async {
     final page = await pumpPage(
       tester,

@@ -127,15 +127,51 @@ void main() {
     client.dispose();
   });
 
-  test('an answers-only brand opens no socket and reads no tickets', () async {
-    final (:client, :api, :sockets, identities: _) = arrange();
-    api.supportMode = 'assistant_only';
-    await client.start();
-    await pumpEventQueue();
-    expect(sockets, isEmpty);
-    expect(api.ticketReads, 0);
-    client.dispose();
-  });
+  // App feedback, third round (spec §1): old requests stay readable in Assistant only.
+  test(
+    'an answers-only brand opens no socket, and reads the requests',
+    () async {
+      final (:client, :api, :sockets, identities: _) = arrange();
+      api
+        ..supportMode = 'assistant_only'
+        ..tickets = [
+          ticketJson(
+            't1',
+            updated: '2026-11-05T10:00:00.000Z',
+            lastMessage: teamReply('2026-11-05T10:00:00.000Z'),
+            unread: true,
+          ),
+        ];
+      await client.start();
+      await pumpEventQueue();
+      expect(sockets, isEmpty);
+      expect(api.ticketReads, 1);
+      expect(client.tickets.value.single.id, 't1');
+      expect(client.unread.value, 1);
+      client.dispose();
+    },
+  );
+
+  test(
+    'a chat refused as Assistant only starts again once the brand offers chat',
+    () async {
+      final (:client, api: _, :sockets, identities: _) = arrange();
+      await client.start();
+      await pumpEventQueue();
+      sockets.single
+        ..trigger('chat_error', {'code': 'ASSISTANT_ONLY'})
+        ..trigger('disconnect', 'io server disconnect');
+      await pumpEventQueue();
+      expect(client.conversation.value.ended, 'assistant_only');
+
+      // Support opens again, and the brand offers chat once more.
+      await client.start(refresh: true);
+      await pumpEventQueue();
+      expect(sockets, hasLength(2));
+      expect(client.conversation.value.ended, isNull);
+      client.dispose();
+    },
+  );
 
   test('unread follows refreshTickets and markSeen', () async {
     final (:client, :api, sockets: _, identities: _) = arrange();

@@ -321,6 +321,26 @@ void main() {
     },
   );
 
+  // App feedback, third round (spec §1): the brand switched to Assistant only while
+  // support was open.
+  testWidgets("a refused chat says chat isn't offered, with Go to Help", (
+    tester,
+  ) async {
+    final page = await pumpPage(tester, ConversationPage.new, api: chatApi());
+    page.sockets.single
+      ..trigger('chat_error', {'code': 'ASSISTANT_ONLY'})
+      ..trigger('disconnect', 'io server disconnect');
+    await tester.pumpAndSettle();
+    expect(find.text('Chat isn’t offered here.'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('The team can also help'), findsNothing);
+    expect(find.text('This chat has ended.'), findsNothing);
+    await tester.tap(find.text('Go to Help'));
+    expect(page.went, [isA<HelpPlace>()]);
+    expect(page.sockets, hasLength(1));
+    await page.finish(tester);
+  });
+
   testWidgets('a message arriving twice shows once', (tester) async {
     final (page, socket) = await open(tester);
     socket

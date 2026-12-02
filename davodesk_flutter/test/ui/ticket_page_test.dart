@@ -140,6 +140,43 @@ void main() {
     await page.finish(tester);
   });
 
+  // App feedback, third round (spec §1): the request stays readable, and the rating.
+  testWidgets('in Assistant only, a request has no chat button and no Reopen', (
+    tester,
+  ) async {
+    final open = await openTicket(
+      tester,
+      withTicket({})..supportMode = 'assistant_only',
+    );
+    expect(find.text('It is back on your card.'), findsOneWidget);
+    expect(find.text('Continue the chat'), findsNothing);
+    expect(find.byType(FilledButton), findsNothing);
+    await open.finish(tester);
+
+    final solved = await openTicket(
+      tester,
+      withTicket({
+        'status': 'resolved',
+        'reopenable': true,
+        'satisfaction': {
+          'requested_at': '2026-11-05T10:00:00.000Z',
+          'rating': null,
+        },
+      })..supportMode = 'assistant_only',
+    );
+    expect(find.text('Reopen it'), findsNothing);
+    expect(find.text('How was the help?'), findsOneWidget);
+    await solved.finish(tester);
+
+    final closed = await openTicket(
+      tester,
+      withTicket({'status': 'closed'})..supportMode = 'assistant_only',
+    );
+    expect(find.text('This chat was closed.'), findsOneWidget);
+    expect(find.text('Start a new chat'), findsNothing);
+    await closed.finish(tester);
+  });
+
   testWidgets('a closed ticket shows the closed line, and Start a new chat', (
     tester,
   ) async {

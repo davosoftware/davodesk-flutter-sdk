@@ -180,6 +180,9 @@ class DavoDeskChat {
     )
     ..on('chat_error', (data) {
       final json = _map(data);
+      // The brand offers no chat now (app feedback, third round, spec §1): the cut that
+      // follows is not retried.
+      if (json['code'] == 'ASSISTANT_ONLY') disconnect();
       _emit(
         ChatErrorEvent(
           _string(json['code']) ?? '',

@@ -209,6 +209,7 @@ Widget _conversationView(Brightness brightness, ConversationState state) =>
         onResend: (_) {},
         onRefresh: () async {},
         onBack: () {},
+        onHelp: () {},
       ),
     );
 

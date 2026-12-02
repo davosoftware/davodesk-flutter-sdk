@@ -192,7 +192,8 @@ class TicketView extends StatelessWidget {
                     ),
                   },
                 ),
-                if (!state.loading &&
+                if (state.offersChat &&
+                    !state.loading &&
                     !state.failed &&
                     (state.closed || state.open))
                   Padding(

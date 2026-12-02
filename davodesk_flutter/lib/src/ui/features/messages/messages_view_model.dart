@@ -25,13 +25,15 @@ class const MessageRow({
 
 /// What Messages shows; a row nobody on the team answered last shows the brand's tile
 /// ([logoUrl], else the initial of [brandName]), as the chat's header does (app
-/// feedback spec §6).
+/// feedback spec §6). [offersChat] is false for a brand that only answers from its
+/// articles: its old requests show, with no way to start a chat.
 class const MessagesState({
   final List<MessageRow> rows = const [],
   final bool loading = false,
   final bool failed = false,
   final String brandName = '',
   final String? logoUrl,
+  final bool offersChat = true,
 }) {
   /// Creates a [MessagesState].
   this;
@@ -90,6 +92,7 @@ class MessagesViewModel extends ChangeNotifier {
     failed: _failed,
     brandName: _config.brandName,
     logoUrl: _config.logoUrl,
+    offersChat: !_config.answersOnly,
   );
 
   /// Reads the tickets again.

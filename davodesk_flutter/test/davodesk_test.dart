@@ -77,6 +77,23 @@ void main() {
     await finish(tester);
   });
 
+  // App feedback, third round (spec §1): a brand that only answers from its articles
+  // takes no requests.
+  testWidgets('in Assistant only, show(contact) opens Help', (tester) async {
+    final (:context, api: _, sockets: _, events: _) = await host(
+      tester,
+      api: FakeApi()..supportMode = 'assistant_only',
+    );
+    DavoDesk.show(context, page: DavoDeskPage.contact);
+    await tester.pumpAndSettle();
+    expect(find.text('Search help articles'), findsOneWidget);
+    expect(
+      find.text('Have a question? Our team is here to help.'),
+      findsNothing,
+    );
+    await finish(tester);
+  });
+
   testWidgets('a row on Home leads to its page, and back comes back', (
     tester,
   ) async {

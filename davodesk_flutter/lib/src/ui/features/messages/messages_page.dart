@@ -117,7 +117,9 @@ class MessagesView extends StatelessWidget {
                     ),
                   },
                 ),
-                if (!state.failed && !(state.loading && state.rows.isEmpty))
+                if (state.offersChat &&
+                    !state.failed &&
+                    !(state.loading && state.rows.isEmpty))
                   Padding(
                     padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
                     child: SizedBox(

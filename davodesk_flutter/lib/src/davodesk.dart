@@ -115,7 +115,9 @@ abstract final class DavoDesk {
   }) async {
     await reset();
     final support = _current = _Support(client, theme, contactForm);
-    // The unread badge needs the tickets before support is first opened.
+    // The look first: the first opening falls back on it when reading it again is slow or
+    // fails. Then the tickets, which the unread badge needs before support is first opened.
+    await support.client.config().then<void>((_) {}, onError: (Object _) {});
     await support.client.refreshTickets().catchError((Object _) {});
   }
 
@@ -127,16 +129,20 @@ abstract final class DavoDesk {
     support?.dispose();
   }
 
-  /// Opens [page] (Home by default) over the app.
+  /// Opens [page] (Home by default) over the app. Contact opens Help for a brand that
+  /// only answers from its articles, which takes no requests.
   static Future<void> show(
     BuildContext context, {
     DavoDeskPage page = DavoDeskPage.home,
-  }) => _support.open(context, switch (page) {
-    .home => const HomePage(),
-    .chats => const MessagesPage(),
-    .help => const HelpPage(),
-    .contact => const ContactPage(),
-  });
+  }) => _support.open(
+    context,
+    (config) => switch (page) {
+      .home => const HomePage(),
+      .chats => const MessagesPage(),
+      .help => const HelpPage(),
+      .contact => config.answersOnly ? const HelpPage() : const ContactPage(),
+    },
+  );
 
   /// Opens the conversation and asks [text] in it; a brand that only answers from its
   /// articles opens Help instead.
@@ -154,7 +160,7 @@ abstract final class DavoDesk {
 
   /// Opens one of the customer's tickets, such as from a push notification.
   static Future<void> openTicket(BuildContext context, String ticketId) =>
-      _support.open(context, TicketPage(id: ticketId));
+      _support.open(context, (_) => TicketPage(id: ticketId));
 
   /// Raises a request from the app, such as from a Report issue button on a transaction,
   /// and opens it with the contact form's banner while [context] is still mounted.
@@ -254,10 +260,13 @@ class _Support {
     return raised;
   }
 
-  Future<void> open(BuildContext context, Widget page) async {
+  Future<void> open(
+    BuildContext context,
+    Widget Function(ChannelConfig config) pageFor,
+  ) async {
     final config = await this.config();
     if (config == null || !context.mounted) return;
-    _push(context, config, page);
+    _push(context, config, pageFor(config));
   }
 
   void _push(BuildContext context, ChannelConfig config, Widget page) {

@@ -8,7 +8,8 @@ import '../conversation/conversation_view_model.dart';
 
 final _log = Logger('DavoDesk');
 
-/// What a ticket shows.
+/// What a ticket shows; [offersChat] is false for a brand that only answers from its
+/// articles, whose requests are read only.
 class const TicketState({
   final String subject = '',
   final String status = 'open',
@@ -16,6 +17,7 @@ class const TicketState({
   final List<BubbleItem> items = const [],
   final bool askRating = false,
   final bool reopenable = false,
+  final bool offersChat = true,
   final bool loading = true,
   final bool failed = false,
 }) {
@@ -60,7 +62,9 @@ class TicketViewModel extends ChangeNotifier {
           ),
       ],
       askRating: ticket.summary.satisfaction?.awaitingRating ?? false,
-      reopenable: ticket.reopenable,
+      // Nothing reaches the team in Assistant only (app feedback, third round, §1).
+      reopenable: ticket.reopenable && !_config.answersOnly,
+      offersChat: !_config.answersOnly,
       loading: false,
     );
   }

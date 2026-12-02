@@ -211,21 +211,23 @@ class DavoDeskClient {
   }
 
   /// Opens the customer's session and the live chat, and reads their tickets. A brand
-  /// that only answers from its articles has no chat and no tickets.
+  /// that only answers from its articles has no chat; its old requests are still read
+  /// (app feedback, third round, spec §1).
   ///
   /// With [refresh], a chat already open asks for its conversation again, so nothing
   /// that happened meanwhile is missed (app feedback spec §3).
   Future<void> start({bool refresh = false}) async {
     final config = await this.config();
-    if (config.answersOnly) {
-      await _ready();
-      return;
-    }
-    if (!_connected) {
-      _connected = true;
-      unawaited(_chat.connect());
-    } else if (refresh) {
-      unawaited(sync());
+    if (!config.answersOnly) {
+      if (!_connected) {
+        _connected = true;
+        unawaited(_chat.connect());
+      } else if (_conversation.value.ended == 'assistant_only') {
+        // Refused while the brand answered from its articles only; it offers chat again.
+        unawaited(startNew());
+      } else if (refresh) {
+        unawaited(sync());
+      }
     }
     await refreshTickets();
   }
@@ -252,7 +254,6 @@ class DavoDeskClient {
 
   /// Reads the customer's tickets again, and the unread count with them.
   Future<void> refreshTickets() async {
-    if ((await config()).answersOnly) return;
     final list = await _authed(_api.tickets);
     _tickets.value = List.unmodifiable(list.tickets);
     _recount();

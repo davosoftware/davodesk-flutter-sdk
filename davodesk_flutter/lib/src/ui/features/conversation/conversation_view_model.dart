@@ -102,6 +102,7 @@ class const ConversationState({
   final bool limited = false,
   final String? endedLine,
   final bool closed = false,
+  final bool notOffered = false,
   final bool showComposer = true,
   final bool canAttach = false,
   final String placeholder = 'Ask a question…',
@@ -153,6 +154,9 @@ class ConversationViewModel extends ChangeNotifier {
     };
     final ended = chat.ended;
     final closed = ended == 'ticket_closed';
+    // The brand switched to answering from its articles only while the chat was open
+    // (app feedback, third round, spec §1).
+    final notOffered = ended == 'assistant_only';
     final last = chat.messages.lastOrNull;
     final confirming =
         ended == null &&
@@ -170,6 +174,8 @@ class ConversationViewModel extends ChangeNotifier {
       title: person ?? ai,
       subtitle: closed
           ? 'Closed$reference'
+          : notOffered
+          ? brand
           : person != null
           ? '${teamName(brand)}$reference'
           : chat.status == 'awaiting_human'
@@ -219,10 +225,11 @@ class ConversationViewModel extends ChangeNotifier {
       limited: chat.limitedFor != null,
       endedLine: closed
           ? 'This chat was closed.'
-          : ended != null && ended != 'helped'
+          : ended != null && ended != 'helped' && !notOffered
           ? 'This chat has ended.'
           : null,
       closed: closed,
+      notOffered: notOffered,
       showComposer: ended == null && chat.options.isEmpty,
       canAttach: chat.ticketId != null,
       placeholder: chat.humanJoined ? 'Write a message…' : 'Ask a question…',
