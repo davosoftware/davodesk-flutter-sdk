@@ -3,6 +3,24 @@
 Taken from this repo by git until it is published; `flutter pub upgrade davodesk_flutter`
 brings in the newest.
 
+### 2026-12-01: App feedback, third round
+
+Needs the DavoDesk API from 2026-12-01.
+
+- Unread is kept on DavoDesk's servers: what the customer saw survives a sign-out, a
+  reinstall and a second phone. What this SDK kept on the phone before is handed over once,
+  then deleted. `TicketSummary.unread` reads the API's flag, and `DavoDeskClient.markSeen`
+  and `markSeenAt` send what the customer saw (a chat on screen at most every 3 seconds).
+- Assistant only: Chats lists the customer's earlier requests, to read, with no way to start
+  a chat, reopen a request or reach the team; `DavoDesk.show(page: DavoDeskPage.contact)`
+  opens Help. A chat refused with `ASSISTANT_ONLY` stops reconnecting and says "Chat isn't
+  offered here." with Go to Help, and starts again once the brand offers chat.
+- Times: a line for each day ("Today", "Yesterday", "Mon 17 Nov"), a time under each run of
+  messages in 12 or 24 hours as the phone is set, and a time or date on each Chats row.
+- One open chat: while the customer has one, Chats and a closed request say "Continue your
+  open chat" and go on in it. `DavoDeskClient.openChat` gives it, and `TicketList` holds the
+  list with it.
+
 ### 2026-11-23: App feedback, second round
 
 - `DavoDesk.raiseTicket(context, subject:, message:, subjectKey:, externalId:)` raises a
