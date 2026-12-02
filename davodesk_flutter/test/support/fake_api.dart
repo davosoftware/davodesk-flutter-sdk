@@ -91,6 +91,16 @@ class FakeApi {
   /// The customer's tickets.
   List<Map<String, Object?>> tickets = [];
 
+  /// The customer's open chat, answered as `open_chat` with the list (app feedback, third
+  /// round, spec §3); null answers none.
+  Map<String, Object?>? openChat;
+
+  /// Every `POST /v1/tickets/me/seen` body's marks, in order.
+  final seenCalls = <List<Map<String, Object?>>>[];
+
+  /// The status the next seen mark is refused with.
+  int? refuseNextSeen;
+
   /// The tickets one read returns, by id.
   Map<String, Map<String, Object?>> ticketsById = {};
 
@@ -171,7 +181,18 @@ class FakeApi {
           refuseNextTickets = null;
           return json({'code': 'UNAUTHORIZED', 'message': 'No'}, status);
         }
-        return json({'tickets': tickets});
+        return json({'tickets': tickets, 'open_chat': ?openChat});
+      case ('POST', '/v1/tickets/me/seen'):
+        if (refuseNextSeen case final status?) {
+          refuseNextSeen = null;
+          return json({'code': 'UNAVAILABLE', 'message': 'No'}, status);
+        }
+        final body = jsonDecode(request.body) as Map<String, Object?>;
+        seenCalls.add([
+          for (final mark in body['seen']! as List<Object?>)
+            mark! as Map<String, Object?>,
+        ]);
+        return http.Response('', 204);
       case ('POST', final p) when p.endsWith('/satisfaction'):
         final id = p.split('/')[4];
         final body = jsonDecode(request.body) as Map<String, Object?>;

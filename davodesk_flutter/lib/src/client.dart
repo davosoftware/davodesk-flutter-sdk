@@ -250,7 +250,7 @@ class DavoDeskClient {
     if ((await config()).answersOnly) return;
     final list = await _authed(_api.tickets);
     await _loadSeen();
-    _tickets.value = List.unmodifiable(list);
+    _tickets.value = List.unmodifiable(list.tickets);
     _recount();
   }
 

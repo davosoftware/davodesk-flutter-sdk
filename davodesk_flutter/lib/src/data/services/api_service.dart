@@ -71,14 +71,18 @@ class DavoDeskApi {
   Future<void> logout(String token) =>
       _call('POST', '/v1/end-user-sessions/logout', token: token);
 
-  /// The customer's tickets.
-  Future<List<TicketSummary>> tickets(String token) async {
-    final json = await _call('GET', '/v1/tickets/me', token: token);
-    return [
-      for (final ticket in _list(json['tickets']))
-        TicketSummary.fromJson(ticket),
-    ];
-  }
+  /// The customer's tickets, and their open chat when they have one.
+  Future<TicketList> tickets(String token) async =>
+      TicketList.fromJson(await _call('GET', '/v1/tickets/me', token: token));
+
+  /// Tells the API how far the customer saw each ticket (app feedback, third round,
+  /// spec §4).
+  Future<void> markSeen(String token, List<SeenMark> seen) => _call(
+    'POST',
+    '/v1/tickets/me/seen',
+    token: token,
+    body: {'seen': [for (final mark in seen) mark.toJson()]},
+  );
 
   /// One of the customer's tickets, with its messages.
   Future<CustomerTicket> ticket(String token, String id) async =>

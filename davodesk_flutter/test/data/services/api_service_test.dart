@@ -90,6 +90,21 @@ void main() {
     expect(requests.single.url.path, '/v1/tickets/me');
   });
 
+  // App feedback, third round (spec §4).
+  test('markSeen posts the marks as the API reads them', () async {
+    final (api, requests) = apiWith((_) => http.Response('', 204));
+    await api.markSeen('s1', [SeenMark('t1', DateTime.utc(2026, 12, 1, 9, 30))]);
+    final sent = requests.single;
+    expect(sent.method, 'POST');
+    expect(sent.url.path, '/v1/tickets/me/seen');
+    expect(sent.headers['authorization'], 'Bearer s1');
+    expect(jsonDecode(sent.body), {
+      'seen': [
+        {'ticket_id': 't1', 'up_to': '2026-12-01T09:30:00.000Z'},
+      ],
+    });
+  });
+
   test('raises a ticket with an idempotency key, and reads resumed', () async {
     final (api, requests) = apiWith(
       (_) => json({'resumed': true, 'ticket': ticketJson()}),

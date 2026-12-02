@@ -312,6 +312,10 @@ class const TicketSummary({
   /// The app's own id for what the request is about, such as `tx:VP-8291`, when it raised
   /// the request with one (app feedback, second round, spec §6).
   final String? externalId,
+
+  /// Something new since the customer last looked, as the API keeps it (app feedback,
+  /// third round, spec §4); false from an API that predates it.
+  final bool unread = false,
 }) {
   /// Creates a [TicketSummary].
   this;
@@ -324,6 +328,7 @@ class const TicketSummary({
     createdAt: _date(json['created_at']),
     updatedAt: _date(json['updated_at']),
     externalId: _string(json['external_id']),
+    unread: _bool(json['unread']),
     lastMessage: switch (_map(json['last_message'])) {
       final last? => LastMessage.fromJson(last),
       null => null,
@@ -333,6 +338,53 @@ class const TicketSummary({
       null => null,
     },
   );
+}
+
+/// The customer's chat that hasn't ended and that they wrote in (app feedback, third
+/// round, spec §3): [ticketId] once it reached the team.
+class const OpenChat({final String? ticketId, final DateTime? lastActivityAt}) {
+  /// Creates an [OpenChat].
+  this;
+
+  /// Reads an open chat.
+  factory fromJson(Map<String, Object?> json) => OpenChat(
+    ticketId: _string(json['ticket_id']),
+    lastActivityAt: _date(json['last_activity_at']),
+  );
+}
+
+/// The customer's tickets, and their open chat when they have one.
+class const TicketList({
+  final List<TicketSummary> tickets = const [],
+  final OpenChat? openChat,
+}) {
+  /// Creates a [TicketList].
+  this;
+
+  /// Reads `GET /v1/tickets/me`; an API that predates `open_chat` has none.
+  factory fromJson(Map<String, Object?> json) => TicketList(
+    tickets: [
+      for (final ticket in _maps(json['tickets']))
+        TicketSummary.fromJson(ticket),
+    ],
+    openChat: switch (_map(json['open_chat'])) {
+      final open? => OpenChat.fromJson(open),
+      null => null,
+    },
+  );
+}
+
+/// How far the customer saw a ticket: [upTo], the server's time (app feedback, third
+/// round, spec §4).
+class const SeenMark(final String ticketId, final DateTime upTo) {
+  /// Creates a [SeenMark].
+  this;
+
+  /// As `POST /v1/tickets/me/seen` reads it.
+  Map<String, Object?> toJson() => {
+    'ticket_id': ticketId,
+    'up_to': upTo.toUtc().toIso8601String(),
+  };
 }
 
 /// One of the customer's tickets, with its messages.
