@@ -8,7 +8,6 @@ import 'package:logging/logging.dart';
 
 import 'data/repositories/chat_repository.dart';
 import 'data/repositories/seen_repository.dart';
-import 'data/repositories/seen_repository.dart' as seen show isUnread;
 import 'data/repositories/session_repository.dart';
 import 'data/services/api_service.dart';
 import 'data/services/chat_socket.dart';
@@ -118,12 +117,19 @@ class DavoDeskClient {
   late final DavoDeskChat _chat;
   late final StreamSubscription<ChatEvent> _chatEvents;
   late final AppLifecycleListener _lifecycle;
-  final _seen = SeenStore();
+  // How far the customer saw each ticket in this run; the API keeps it for good (app
+  // feedback, third round, spec §4).
+  final _seenUpTo = <String, DateTime>{};
+  final _legacy = LegacyMarkers();
+  bool _handedOver = false;
+  final _seenCooling = <String, Timer>{};
+  final _seenPending = <String, DateTime>{};
   final _random = Random.secure();
 
   final _conversation = ValueNotifier(const Conversation());
   final _tickets = ValueNotifier<List<TicketSummary>>(const []);
   final _unread = ValueNotifier(0);
+  final _openChat = ValueNotifier<OpenChat?>(null);
 
   /// How long typing lasts when it is not said again.
   static const typingLasts = Duration(seconds: 8);
@@ -172,6 +178,11 @@ class DavoDeskClient {
   /// rating request: for a badge.
   ValueListenable<int> get unread => _unread;
 
+  /// The customer's open chat as of the last [refreshTickets], null when they have none:
+  /// while there is one, support offers to continue it rather than start another (app
+  /// feedback, third round, spec §3).
+  ValueListenable<OpenChat?> get openChat => _openChat;
+
   /// The customer's name, once their session is open.
   String? get customerName => switch (_session.state) {
     SessionReady(:final name) => name,
@@ -206,21 +217,23 @@ class DavoDeskClient {
   }
 
   /// Opens the customer's session and the live chat, and reads their tickets. A brand
-  /// that only answers from its articles has no chat and no tickets.
+  /// that only answers from its articles has no chat; its old requests are still read
+  /// (app feedback, third round, spec §1).
   ///
   /// With [refresh], a chat already open asks for its conversation again, so nothing
   /// that happened meanwhile is missed (app feedback spec §3).
   Future<void> start({bool refresh = false}) async {
     final config = await this.config();
-    if (config.answersOnly) {
-      await _ready();
-      return;
-    }
-    if (!_connected) {
-      _connected = true;
-      unawaited(_chat.connect());
-    } else if (refresh) {
-      unawaited(sync());
+    if (!config.answersOnly) {
+      if (!_connected) {
+        _connected = true;
+        unawaited(_chat.connect());
+      } else if (_conversation.value.ended == 'assistant_only') {
+        // Refused while the brand answered from its articles only; it offers chat again.
+        unawaited(startNew());
+      } else if (refresh) {
+        unawaited(sync());
+      }
     }
     await refreshTickets();
   }
@@ -247,31 +260,42 @@ class DavoDeskClient {
 
   /// Reads the customer's tickets again, and the unread count with them.
   Future<void> refreshTickets() async {
-    if ((await config()).answersOnly) return;
     final list = await _authed(_api.tickets);
-    await _loadSeen();
-    _tickets.value = List.unmodifiable(list);
+    _tickets.value = List.unmodifiable(list.tickets);
+    _openChat.value = list.openChat;
     _recount();
+    await _handOver();
   }
 
   /// Notes that the customer saw [ticket] as it stands.
   Future<void> markSeen(TicketSummary ticket) async {
-    await _loadSeen();
-    if (ticket.updatedAt case final at?) await _seen.mark(ticket.id, at);
-    _recount();
+    if (ticket.updatedAt case final at?) await _mark([SeenMark(ticket.id, at)]);
   }
 
   /// Notes that the customer saw [ticketId] as far as [at], the server's time of the
   /// newest message they saw: a chat on screen. It never moves back.
+  /// The API hears it at most once every [seenEvery] per ticket, the newest time last.
   Future<void> markSeenAt(String ticketId, DateTime at) async {
-    await _loadSeen();
-    await _seen.mark(ticketId, at);
-    _recount();
+    if (_seenCooling.containsKey(ticketId)) {
+      final pending = _seenPending[ticketId];
+      if (pending == null || at.isAfter(pending)) _seenPending[ticketId] = at;
+      return;
+    }
+    _seenCooling[ticketId] = Timer(seenEvery, () {
+      _seenCooling.remove(ticketId);
+      if (_seenPending.remove(ticketId) case final pending?) {
+        unawaited(markSeenAt(ticketId, pending));
+      }
+    });
+    await _mark([SeenMark(ticketId, at)]);
   }
+
+  /// How often a chat on screen tells the API what was seen, per ticket.
+  static const seenEvery = Duration(seconds: 3);
 
   /// Whether [ticket] has something new since the customer last looked, as [unread]
   /// counts it.
-  bool isUnread(TicketSummary ticket) => seen.isUnread(ticket, _seen.markers);
+  bool isUnread(TicketSummary ticket) => shownUnread(ticket, _seenUpTo);
 
   /// Sends the customer's message in the conversation.
   Future<ChatAck> send(String text) async {
@@ -337,12 +361,12 @@ class DavoDeskClient {
     if (ticket.mergedInto case final into?) {
       ticket = await _authed((token) => _api.ticket(token, into));
     }
-    await _loadSeen();
     if (ticket.summary.updatedAt case final at?) {
-      await _seen.mark(id, at);
-      await _seen.mark(ticket.id, at);
+      await _mark([
+        SeenMark(id, at),
+        if (ticket.id != id) SeenMark(ticket.id, at),
+      ]);
     }
-    _recount();
     return ticket;
   }
 
@@ -435,9 +459,12 @@ class DavoDeskClient {
     _chat.disconnect();
     _connected = false;
     await _session.logout();
-    await _seen.clear();
+    _stopSeenMarks();
+    _seenUpTo.clear();
+    _handedOver = false;
     _tickets.value = const [];
     _unread.value = 0;
+    _openChat.value = null;
     _conversation.value = const Conversation();
     _hasHelpCentre = null;
   }
@@ -447,12 +474,14 @@ class DavoDeskClient {
     _lifecycle.dispose();
     _typingTimeout?.cancel();
     _stopGivingUp();
+    _stopSeenMarks();
     unawaited(_chatEvents.cancel());
     _chat.dispose();
     _session.dispose();
     _conversation.dispose();
     _tickets.dispose();
     _unread.dispose();
+    _openChat.dispose();
   }
 
   Future<ChannelConfig> _readConfig() async {
@@ -504,9 +533,59 @@ class DavoDeskClient {
     }
   }
 
-  Future<void> _loadSeen() => _seen.load(_channelId, _session.subject);
+  /// Tells the API how far the customer saw these tickets, then counts them read here
+  /// too; a mark that fails changes nothing, so the dot stays until one lands.
+  Future<void> _mark(List<SeenMark> marks) async {
+    try {
+      await _authed((token) => _api.markSeen(token, marks));
+    } on Object catch (error) {
+      _log.fine('What the customer saw could not be sent: $error');
+      return;
+    }
+    for (final SeenMark(:ticketId, :upTo) in marks) {
+      final before = _seenUpTo[ticketId];
+      if (before == null || upTo.isAfter(before)) _seenUpTo[ticketId] = upTo;
+    }
+    _recount();
+  }
 
-  void _recount() => _unread.value = unreadCount(_tickets.value, _seen.markers);
+  /// Once a customer: what the SDK kept on the device before, handed to the API, newest
+  /// 100 in one call, then forgotten; read again once it lands, so the dots it clears go.
+  /// When the call fails, they stay for the next run.
+  Future<void> _handOver() async {
+    if (_handedOver) return;
+    _handedOver = true;
+    final markers = await _legacy.read(_channelId, _session.subject);
+    if (markers.isNotEmpty) {
+      final newest = markers.entries.toList()
+        ..sort((a, b) => b.value.compareTo(a.value));
+      try {
+        await _authed(
+          (token) => _api.markSeen(token, [
+            for (final MapEntry(:key, :value) in newest.take(100))
+              SeenMark(key, value),
+          ]),
+        );
+      } on Object catch (error) {
+        _log.fine('The old unread markers could not be handed over: $error');
+        return;
+      }
+    }
+    await _legacy.forgetAll();
+    if (markers.isNotEmpty) await refreshTickets();
+  }
+
+  void _stopSeenMarks() {
+    for (final timer in _seenCooling.values) {
+      timer.cancel();
+    }
+    _seenCooling.clear();
+    _seenPending.clear();
+  }
+
+  void _recount() => _unread.value = _tickets.value
+      .where((ticket) => shownUnread(ticket, _seenUpTo))
+      .length;
 
   String _uuid() {
     final bytes = [for (var i = 0; i < 16; i++) _random.nextInt(256)];

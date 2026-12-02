@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:davodesk_flutter/davodesk_flutter.dart';
 import 'package:davodesk_flutter/src/ui/core/scope.dart';
@@ -7,7 +6,6 @@ import 'package:davodesk_flutter/src/ui/features/conversation/conversation_page.
 import 'package:davodesk_flutter/src/ui/widgets/slide_in.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
@@ -322,6 +320,77 @@ void main() {
       await page.finish(tester);
     },
   );
+
+  // App feedback, third round (spec §1): the brand switched to Assistant only while
+  // support was open.
+  testWidgets("a refused chat says chat isn't offered, with Go to Help", (
+    tester,
+  ) async {
+    final page = await pumpPage(tester, ConversationPage.new, api: chatApi());
+    page.sockets.single
+      ..trigger('chat_error', {'code': 'ASSISTANT_ONLY'})
+      ..trigger('disconnect', 'io server disconnect');
+    await tester.pumpAndSettle();
+    expect(find.text('Chat isn’t offered here.'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('The team can also help'), findsNothing);
+    expect(find.text('This chat has ended.'), findsNothing);
+    await tester.tap(find.text('Go to Help'));
+    expect(page.went, [isA<HelpPlace>()]);
+    expect(page.sockets, hasLength(1));
+    await page.finish(tester);
+  });
+
+  // As it happens (Review Focus 4): the switch cuts the live chat, which comes back and is
+  // refused.
+  testWidgets('a chat cut, then refused, no longer says Reconnecting…', (
+    tester,
+  ) async {
+    final (page, socket) = await open(tester);
+    socket.trigger('disconnect', 'io server disconnect');
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Reconnecting…'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    socket
+      ..trigger('chat_error', {'code': 'ASSISTANT_ONLY'})
+      ..trigger('disconnect', 'io server disconnect');
+    await tester.pumpAndSettle();
+    expect(find.text('Chat isn’t offered here.'), findsOneWidget);
+    expect(find.text('Reconnecting…'), findsNothing);
+    final connects = socket.connects;
+    await tester.pump(const Duration(minutes: 1));
+    expect(socket.connects, connects);
+    expect(page.sockets, hasLength(1));
+    await page.finish(tester);
+  });
+
+  // App feedback, third round (spec §2).
+  testWidgets('the chat shows a day line, and a time under each run', (
+    tester,
+  ) async {
+    final (page, _) = await open(
+      tester,
+      first: snapshot(
+        messages: [
+          {...bot('m1', 'Hello'), 'sent_at': phoneTime(1, 9, 0)},
+          {...me('m2', 'My card was declined'), 'sent_at': phoneTime(0, 14, 5)},
+          {...me('m3', 'Twice, in fact'), 'sent_at': phoneTime(0, 14, 6)},
+        ],
+      ),
+    );
+    expect(find.text('Yesterday'), findsOneWidget);
+    expect(find.text('Today'), findsOneWidget);
+    expect(find.text('9:00 AM'), findsOneWidget);
+    // Two quick messages share one time, under the second.
+    expect(find.text('2:05 PM'), findsNothing);
+    expect(find.text('2:06 PM'), findsOneWidget);
+    double top(String text) => tester.getTopLeft(find.text(text)).dy;
+    expect(top('Yesterday'), lessThan(top('Hello')));
+    expect(top('Today'), lessThan(top('My card was declined')));
+    expect(top('2:06 PM'), greaterThan(top('Twice, in fact')));
+    await page.finish(tester);
+  });
 
   testWidgets('a message arriving twice shows once', (tester) async {
     final (page, socket) = await open(tester);
@@ -694,6 +763,7 @@ void main() {
           ticketId,
           updated: repliedAt,
           lastMessage: teamReply(repliedAt),
+          unread: true,
         ),
       ];
     final watched = snapshot(
@@ -723,13 +793,46 @@ void main() {
     testWidgets("the chat marks its request read at the server's time", (
       tester,
     ) async {
-      final (page, _) = await open(tester, api: listed(), first: watched);
-      final stored = await SharedPreferencesAsync().getString(
-        'davodesk.seen.ch_1.example-ada',
-      );
-      // The reply's own time, not the phone's clock, which may run behind.
-      expect(jsonDecode(stored ?? '{}'), {ticketId: repliedAt});
+      final api = listed();
+      final (page, _) = await open(tester, api: api, first: watched);
+      // The reply's own time, not the phone's clock, which may run behind; sent to the API,
+      // which keeps it (app feedback, third round, spec §4).
+      expect(api.seenCalls.first, [
+        {'ticket_id': ticketId, 'up_to': repliedAt},
+      ]);
       await page.finish(tester);
     });
+
+    testWidgets(
+      'a chat on screen marks seen at most once every 3 seconds, the newest time last',
+      (tester) async {
+        final api = listed();
+        final (page, socket) = await open(tester, api: api, first: watched);
+        expect(api.seenCalls, hasLength(1));
+
+        for (final (id, at) in [
+          ('m3', '2026-11-23T10:15:01.000Z'),
+          ('m4', '2026-11-23T10:15:02.000Z'),
+        ]) {
+          socket.trigger('message', {
+            'id': id,
+            'sender_type': 'staff',
+            'sender_display_name': 'Mara',
+            'content': 'One more thing.',
+            'sent_at': at,
+          });
+          await tester.pump();
+        }
+        expect(api.seenCalls, hasLength(1));
+
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pump();
+        expect(api.seenCalls, hasLength(2));
+        expect(api.seenCalls.last, [
+          {'ticket_id': ticketId, 'up_to': '2026-11-23T10:15:02.000Z'},
+        ]);
+        await page.finish(tester);
+      },
+    );
   });
 }

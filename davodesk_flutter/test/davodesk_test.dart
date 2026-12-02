@@ -77,6 +77,50 @@ void main() {
     await finish(tester);
   });
 
+  // App feedback, third round (spec §1): a brand that only answers from its articles
+  // takes no requests.
+  testWidgets('in Assistant only, show(contact) opens Help', (tester) async {
+    final (:context, api: _, sockets: _, events: _) = await host(
+      tester,
+      api: FakeApi()..supportMode = 'assistant_only',
+    );
+    DavoDesk.show(context, page: DavoDeskPage.contact);
+    await tester.pumpAndSettle();
+    expect(find.text('Search help articles'), findsOneWidget);
+    expect(
+      find.text('Have a question? Our team is here to help.'),
+      findsNothing,
+    );
+    await finish(tester);
+  });
+
+  // App feedback, third round (spec §3, Review Focus 5): no second chat.
+  testWidgets(
+    'Continue your open chat goes on in the chat Home opened, with no new one',
+    (tester) async {
+      final (:context, api: _, :sockets, events: _) = await host(
+        tester,
+        api: FakeApi()
+          ..openChat = {
+            'ticket_id': null,
+            'last_activity_at': '2026-12-01T10:00:00.000Z',
+          },
+      );
+      DavoDesk.show(context);
+      await tester.pumpAndSettle();
+      expect(sockets, hasLength(1));
+      await tester.tap(find.text('Chat with us'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue your open chat'));
+      await tester.pumpAndSettle();
+      // The chat, on the connection Home opened.
+      expect(find.text('Ask a question…'), findsOneWidget);
+      expect(sockets, hasLength(1));
+      expect(sockets.single.disconnects, 0);
+      await finish(tester);
+    },
+  );
+
   testWidgets('a row on Home leads to its page, and back comes back', (
     tester,
   ) async {
@@ -360,6 +404,7 @@ void main() {
             't0',
             updated: '2026-11-05T10:00:00.000Z',
             lastMessage: teamReply('2026-11-05T10:00:00.000Z'),
+            unread: true,
           ),
         ],
     );
@@ -372,6 +417,7 @@ void main() {
         't1',
         updated: '2026-11-06T10:00:00.000Z',
         lastMessage: teamReply('2026-11-06T10:00:00.000Z'),
+        unread: true,
       ),
     ];
     DavoDesk.show(context);
@@ -426,6 +472,7 @@ void main() {
               't0',
               updated: '2026-11-05T10:00:00.000Z',
               lastMessage: teamReply('2026-11-05T10:00:00.000Z'),
+              unread: true,
             ),
           ],
       );
@@ -473,6 +520,7 @@ void main() {
         't1',
         updated: '2026-11-05T10:00:00.000Z',
         lastMessage: teamReply('2026-11-05T10:00:00.000Z'),
+        unread: true,
       ),
     ];
     await DavoDesk.refresh();

@@ -140,6 +140,100 @@ void main() {
     await page.finish(tester);
   });
 
+  // App feedback, third round (spec §1): the request stays readable, and the rating.
+  testWidgets('in Assistant only, a request has no chat button and no Reopen', (
+    tester,
+  ) async {
+    final open = await openTicket(
+      tester,
+      withTicket({})..supportMode = 'assistant_only',
+    );
+    expect(find.text('It is back on your card.'), findsOneWidget);
+    expect(find.text('Continue the chat'), findsNothing);
+    expect(find.byType(FilledButton), findsNothing);
+    await open.finish(tester);
+
+    final solved = await openTicket(
+      tester,
+      withTicket({
+        'status': 'resolved',
+        'reopenable': true,
+        'satisfaction': {
+          'requested_at': '2026-11-05T10:00:00.000Z',
+          'rating': null,
+        },
+      })..supportMode = 'assistant_only',
+    );
+    expect(find.text('Reopen it'), findsNothing);
+    expect(find.text('How was the help?'), findsOneWidget);
+    await solved.finish(tester);
+
+    final closed = await openTicket(
+      tester,
+      withTicket({'status': 'closed'})..supportMode = 'assistant_only',
+    );
+    expect(find.text('This chat was closed.'), findsOneWidget);
+    expect(find.text('Start a new chat'), findsNothing);
+    await closed.finish(tester);
+  });
+
+  // App feedback, third round (spec §3): one open chat at a time.
+  testWidgets(
+    'a closed request offers Continue your open chat while one is open',
+    (tester) async {
+      final page = await openTicket(
+        tester,
+        withTicket({'status': 'closed'})
+          ..openChat = {
+            'ticket_id': null,
+            'last_activity_at': '2026-12-01T10:00:00.000Z',
+          },
+      );
+      // The list's read tells of the open chat; the page follows it.
+      await page.client.refreshTickets();
+      await tester.pumpAndSettle();
+      expect(find.text('Start a new chat'), findsNothing);
+      await tester.tap(find.text('Continue your open chat'));
+      expect(page.went, [
+        isA<ConversationPlace>().having(
+          (place) => place.fresh,
+          'fresh',
+          isFalse,
+        ),
+      ]);
+      await page.finish(tester);
+    },
+  );
+
+  // App feedback, third round (spec §2).
+  testWidgets("a request's messages show day lines and times", (tester) async {
+    final page = await openTicket(
+      tester,
+      withTicket({
+        'messages': [
+          {
+            'id': 'm1',
+            'sender_type': 'end_user',
+            'content': 'Where is my refund?',
+            'sent_at': phoneTime(1, 9, 0),
+          },
+          {
+            'id': 'm3',
+            'sender_type': 'staff',
+            'sender_display_name': 'Mara',
+            'content': 'It is back on your card.',
+            'sent_at': phoneTime(0, 14, 5),
+          },
+        ],
+      }),
+    );
+    expect(find.text('Yesterday'), findsOneWidget);
+    expect(find.text('Today'), findsOneWidget);
+    expect(find.text('9:00 AM'), findsOneWidget);
+    expect(find.text('2:05 PM'), findsOneWidget);
+    await page.finish(tester);
+  });
+
   testWidgets('a closed ticket shows the closed line, and Start a new chat', (
     tester,
   ) async {

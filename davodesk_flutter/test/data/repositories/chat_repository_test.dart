@@ -404,6 +404,26 @@ void main() {
     },
   );
 
+  // App feedback, third round (spec §1): the brand switched to Assistant only, and the
+  // server refuses the chat, then cuts it.
+  test('an ASSISTANT_ONLY refusal stops reconnecting', () {
+    fakeAsync((async) {
+      final (:chat, :sockets, :events, :opens) = arrange();
+      chat.connect();
+      async.flushMicrotasks();
+      final socket = sockets.single
+        ..trigger('chat_error', {'code': 'ASSISTANT_ONLY'})
+        ..trigger('disconnect', 'io server disconnect');
+      async.elapse(const Duration(minutes: 10));
+      expect(opens(), 1);
+      expect(socket.connects, 1);
+      expect(sockets, hasLength(1));
+      expect(events.whereType<ChatErrorEvent>().single.code, 'ASSISTANT_ONLY');
+      expect(events, isNot(contains(connection(.reconnecting))));
+      chat.dispose();
+    });
+  });
+
   test('resets its backoff only once the server admits it', () {
     fakeAsync((async) {
       final (:chat, :sockets, events: _, opens: _) = arrange();

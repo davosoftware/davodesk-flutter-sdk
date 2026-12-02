@@ -2,7 +2,31 @@ import 'package:material_ui/material_ui.dart';
 
 import '../features/conversation/conversation_view_model.dart';
 import '../theme.dart';
+import '../when.dart';
 import 'brand_tile.dart';
+
+/// The line above a day's first message, small and centred (app feedback, third round,
+/// spec §2).
+class DayLine extends StatelessWidget {
+  /// Creates the line saying [label].
+  const DayLine(this.label, {super.key});
+
+  /// "Today", "Yesterday", or the date.
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Text(
+      label,
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        color: SupportColors.of(context).ink3,
+        fontSize: 11.5,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
+}
 
 /// One message: the customer's on the right in the accent; everyone else's on the left,
 /// a person's under their name, and the first of a run of the bot's under the brand's
@@ -33,6 +57,12 @@ class MessageBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = SupportColors.of(context);
     final dark = colors.brightness == Brightness.dark;
+    final small = TextStyle(color: colors.ink3, fontSize: 11.5);
+    // Under a run's last message, on its side (app feedback, third round, spec §2).
+    final time = switch (item.time) {
+      final at? => Text(timeLabel(context, at), style: small),
+      null => null,
+    };
     if (item.mine) {
       final bubble = Align(
         alignment: AlignmentDirectional.centerEnd,
@@ -56,9 +86,15 @@ class MessageBubble extends StatelessWidget {
           ),
         ),
       );
-      if (item.status == BubbleStatus.sent) return bubble;
-      // On its way, or refused (app feedback spec §1).
-      final small = TextStyle(color: colors.ink3, fontSize: 11.5);
+      if (item.status == BubbleStatus.sent) {
+        if (time == null) return bubble;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          spacing: 2,
+          children: [bubble, time],
+        );
+      }
+      // On its way, or refused (app feedback spec §1): no time yet.
       final clientId = item.clientId;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -206,6 +242,11 @@ class MessageBubble extends StatelessWidget {
                 ],
               ),
             ),
+            if (time != null)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 2, top: 2),
+                child: time,
+              ),
           ],
         ),
       ),

@@ -8,14 +8,14 @@ import '../../words.dart';
 final _log = Logger('DavoDesk');
 
 /// One conversation in the list; [answeredBy] is the person on the team who wrote
-/// last, if one did.
+/// last, if one did, and [when] is when it last changed.
 class const MessageRow({
   required final String id,
   required final String subject,
   required final String status,
   required final String reference,
   final String line = '',
-  final String day = '',
+  final DateTime? when,
   final bool unread = false,
   final String? answeredBy,
 }) {
@@ -25,13 +25,18 @@ class const MessageRow({
 
 /// What Messages shows; a row nobody on the team answered last shows the brand's tile
 /// ([logoUrl], else the initial of [brandName]), as the chat's header does (app
-/// feedback spec §6).
+/// feedback spec §6). [offersChat] is false for a brand that only answers from its
+/// articles: its old requests show, with no way to start a chat. With [hasOpenChat], the
+/// customer continues that chat rather than start another (app feedback, third round,
+/// spec §3).
 class const MessagesState({
   final List<MessageRow> rows = const [],
   final bool loading = false,
   final bool failed = false,
   final String brandName = '',
   final String? logoUrl,
+  final bool offersChat = true,
+  final bool hasOpenChat = false,
 }) {
   /// Creates a [MessagesState].
   this;
@@ -46,7 +51,11 @@ class MessagesViewModel extends ChangeNotifier {
 
   final DavoDeskClient _client;
   final ChannelConfig _config;
-  late final _changes = Listenable.merge([_client.tickets, _client.unread]);
+  late final _changes = Listenable.merge([
+    _client.tickets,
+    _client.unread,
+    _client.openChat,
+  ]);
   bool _loading = true;
   bool _failed = false;
 
@@ -69,10 +78,7 @@ class MessagesViewModel extends ChangeNotifier {
             brand: _config.brandName,
             aiName: _config.aiAgentName,
           ),
-          day: switch (ticket.updatedAt) {
-            final at? => dayOf(at),
-            null => '',
-          },
+          when: ticket.updatedAt,
           unread: _client.isUnread(ticket),
           answeredBy: switch (ticket.lastMessage) {
             LastMessage(senderType: .staff, :final senderDisplayName) =>
@@ -90,6 +96,8 @@ class MessagesViewModel extends ChangeNotifier {
     failed: _failed,
     brandName: _config.brandName,
     logoUrl: _config.logoUrl,
+    offersChat: !_config.answersOnly,
+    hasOpenChat: _client.openChat.value != null,
   );
 
   /// Reads the tickets again.

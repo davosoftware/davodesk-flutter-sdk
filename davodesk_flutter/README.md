@@ -125,6 +125,11 @@ You need three things:
    comes back to the foreground, and every 30 seconds while support is open. To read it
    again yourself, such as when a push notification arrives, call
    `await DavoDesk.refresh()`.
+
+   What the customer has seen is kept on DavoDesk's servers, not on the phone, so the count
+   stays right after a sign-out, a reinstall or on a second phone: a request read on one
+   phone counts as read on the others. What an older version of the SDK kept on the phone is
+   handed over once and then deleted. This needs the DavoDesk API from 2026-12-01.
 6. **Log out** with `await DavoDesk.logout()` when the user signs out: it closes support,
    ends the session and forgets the user on the device.
 
@@ -162,6 +167,24 @@ raised and nothing opens.
   `DavoDeskNoRequests`. A raise the API refuses throws its `DavoDeskApiError`. Either way
   nothing opens.
 
+## When a brand answers from its articles only
+
+A brand set to **Assistant only** in DavoDesk gives the customer Help and nothing that
+reaches your team:
+
+- Home shows Help only, and `DavoDesk.show(context, page: DavoDeskPage.contact)` and
+  `DavoDesk.ask` open Help.
+- Chats still lists the customer's earlier requests, to read, and the unread count still
+  counts news on them. There is no "Start a new chat", no chat button on a request and no
+  Reopen. A rating the team asked for can still be given.
+- `DavoDesk.raiseTicket` throws `DavoDeskNoRequests`.
+- When the brand switches while support is open, the chat is refused with `ASSISTANT_ONLY`:
+  it stops reconnecting and says "Chat isn't offered here.", with **Go to Help**. If the
+  brand offers chat again, the chat starts again the next time support opens.
+
+Calling the API yourself, a chat connection, raising a request and reopening one are refused
+with a `403` and the code `ASSISTANT_ONLY`. This needs the DavoDesk API from 2026-12-01.
+
 ## What the chat does on its own
 
 None of this needs code in your app.
@@ -184,8 +207,14 @@ None of this needs code in your app.
 - **Send us a message.** A message joins the customer's open request when it has the same
   subject, or none; another subject starts a new request. The request then opens saying
   which: "Added to your open request #8DEE9D" or "Sent. We'll reply here."
+- **Times.** A line names each day, "Today", "Yesterday" or "Mon 17 Nov", and a time sits
+  under each run of messages from one speaker without a five-minute pause, in 12 or 24 hours
+  as the phone is set. The customer's own message shows its time once sent.
+- **One open chat.** While the customer has a chat open, Chats and a closed request offer
+  "Continue your open chat", which goes on in it, instead of "Start a new chat". This needs
+  the DavoDesk API from 2026-12-01; an older one never reports an open chat.
 - **Chats.** Each row shows the initial of the team member who answered last, or else your
-  brand's logo.
+  brand's logo, and when it last changed: today's time, "Yesterday" or the date.
 - **Dictation.** The keyboard's own microphone types into the chat box. There are no voice
   notes.
 
@@ -322,8 +351,9 @@ Listen to `DavoDesk.events` and log each `DavoDeskError`:
 ## Drawing your own screens
 
 `DavoDeskClient` is what the screens use: the live conversation (`conversation`), the
-tickets and the unread count, the contact form's `raiseTicket`, attachments, the help centre,
-and `logout`. Create it once the app's binding is ready, call `start()`, and `dispose()` it
+tickets, the unread count and the customer's open chat (`openChat`), the contact form's
+`raiseTicket`, attachments, the help centre, and `logout`. `markSeen` and `markSeenAt` tell
+DavoDesk what the customer saw, which the unread count follows. Create it once the app's binding is ready, call `start()`, and `dispose()` it
 when done. An attachment's `url` lasts an hour: read the request or the chat again for fresh
 ones, as the SDK's screens do each time they open.
 

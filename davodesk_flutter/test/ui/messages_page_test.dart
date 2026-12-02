@@ -20,6 +20,7 @@ FakeApi withTickets() => FakeApi()
       lastMessage: {'sender_type': 'end_user', 'preview': 'Thanks, it arrived'},
       // Solved, the team asked for a rating, which is still unread.
       satisfaction: {'requested_at': '2026-11-03T10:00:00.000Z'},
+      unread: true,
     ),
     ticketJson(
       '6a0000000000009bbc55',
@@ -31,6 +32,7 @@ FakeApi withTickets() => FakeApi()
         'preview': 'Here is how refunds work',
         'sent_at': '2026-11-05T10:00:00.000Z',
       },
+      unread: true,
     ),
   ];
 
@@ -136,6 +138,86 @@ void main() {
     ]);
     await page.finish(tester);
   });
+
+  // App feedback, third round (spec §1): old requests stay readable, and nothing
+  // reaches the team.
+  testWidgets(
+    'in Assistant only, the Chats page lists old requests with no Start a new chat',
+    (tester) async {
+      final page = await pumpPage(
+        tester,
+        MessagesPage.new,
+        api: withTickets()..supportMode = 'assistant_only',
+      );
+      expect(find.text('Virtual card refund'), findsOneWidget);
+      expect(find.text('Withdrawal to my bank account'), findsOneWidget);
+      expect(find.byKey(const Key('unread')), findsNWidgets(2));
+      expect(find.text('Start a new chat'), findsNothing);
+      expect(find.byType(FilledButton), findsNothing);
+      await page.finish(tester);
+    },
+  );
+
+  // App feedback, third round (spec §3): one open chat at a time.
+  testWidgets('with an open chat, the Chats button says Continue your open chat and opens it '
+      'without starting anew', (tester) async {
+    final page = await pumpPage(
+      tester,
+      MessagesPage.new,
+      api: withTickets()
+        ..openChat = {
+          'ticket_id': null,
+          'last_activity_at': '2026-12-01T10:00:00.000Z',
+        },
+    );
+    expect(find.text('Start a new chat'), findsNothing);
+    await tester.tap(
+      find.widgetWithText(FilledButton, 'Continue your open chat'),
+    );
+    expect(page.went, [
+      isA<ConversationPlace>().having((place) => place.fresh, 'fresh', isFalse),
+    ]);
+    await page.finish(tester);
+  });
+
+  testWidgets('without one, Start a new chat starts a fresh chat', (
+    tester,
+  ) async {
+    final page = await pumpPage(tester, MessagesPage.new, api: withTickets());
+    expect(find.text('Continue your open chat'), findsNothing);
+    await tester.tap(find.widgetWithText(FilledButton, 'Start a new chat'));
+    expect(page.went, [
+      isA<ConversationPlace>().having((place) => place.fresh, 'fresh', isTrue),
+    ]);
+    await page.finish(tester);
+  });
+
+  // App feedback, third round (spec §2).
+  testWidgets(
+    'a row from yesterday says Yesterday, and one from today its time',
+    (tester) async {
+      final page = await pumpPage(
+        tester,
+        MessagesPage.new,
+        api: FakeApi()
+          ..tickets = [
+            ticketJson(
+              'a00000000000a31f07',
+              subject: 'Withdrawal',
+              updated: phoneTime(1, 9, 0),
+            ),
+            ticketJson(
+              '6a0000000000009bbc55',
+              subject: 'Refund',
+              updated: phoneTime(0, 14, 5),
+            ),
+          ],
+      );
+      expect(find.text('Yesterday'), findsOneWidget);
+      expect(find.text('2:05 PM'), findsOneWidget);
+      await page.finish(tester);
+    },
+  );
 
   testWidgets('nothing overflows at 200 % text', (tester) async {
     final page = await pumpPage(

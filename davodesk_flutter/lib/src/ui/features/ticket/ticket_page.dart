@@ -8,6 +8,7 @@ import '../../widgets/page_bar.dart';
 import '../../widgets/recover.dart';
 import '../../widgets/state_chip.dart';
 import '../../widgets/status_banner.dart';
+import '../conversation/conversation_view_model.dart';
 import 'ticket_view_model.dart';
 
 /// One of the customer's tickets.
@@ -148,12 +149,17 @@ class TicketView extends StatelessWidget {
                             ),
                           ),
                           for (final item in state.items)
-                            MessageBubble(
-                              key: ValueKey(item.id),
-                              item: item,
-                              maxWidth: box.maxWidth - 28,
-                              onOpenFile: onOpenFile,
-                            ),
+                            switch (item) {
+                              BubbleItem() => MessageBubble(
+                                key: ValueKey(item.id),
+                                item: item,
+                                maxWidth: box.maxWidth - 28,
+                                onOpenFile: onOpenFile,
+                              ),
+                              DayItem(:final label) => DayLine(label),
+                              // A request's messages are bubbles and day lines only.
+                              JoinedItem() || TypingItem() => const SizedBox(),
+                            },
                           if (state.askRating) _RatingCard(onRate: onRate),
                           if (state.reopenable)
                             Wrap(
@@ -192,17 +198,23 @@ class TicketView extends StatelessWidget {
                     ),
                   },
                 ),
-                if (!state.loading &&
+                if (state.offersChat &&
+                    !state.loading &&
                     !state.failed &&
                     (state.closed || state.open))
                   Padding(
                     padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
                     child: SizedBox(
                       width: double.infinity,
-                      child: state.closed
+                      child: state.closed && !state.hasOpenChat
                           ? FilledButton(
                               onPressed: onStartNew,
                               child: const Text('Start a new chat'),
+                            )
+                          : state.closed
+                          ? FilledButton(
+                              onPressed: onContinue,
+                              child: const Text('Continue your open chat'),
                             )
                           : FilledButton(
                               onPressed: onContinue,

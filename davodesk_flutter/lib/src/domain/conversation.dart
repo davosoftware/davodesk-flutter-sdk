@@ -11,7 +11,8 @@ const _keep = Object();
 /// - [options] are the choices the last reply offered, gone once the customer writes.
 /// - [humanJoined] says a person on the team joined, and [agentName] is their public
 ///   name: null when they have none, so the screens show the brand's team.
-/// - [ended] is why the chat ended, such as `ticket_closed`; null while it runs.
+/// - [ended] is why the chat ended, such as `ticket_closed`, or `assistant_only` when the
+///   brand offers no chat; null while it runs.
 /// - [limitedFor] is how long the server asked the customer to wait before writing
 ///   again (a minute when it didn't say); null when they may write.
 /// - [pending] are the customer's messages on their way, oldest first.
@@ -119,6 +120,12 @@ Conversation reduce(Conversation state, ConversationEvent event) =>
       ),
       ChatErrorEvent(code: 'RATE_LIMITED', :final retryAfter) => state._with(
         limitedFor: Duration(seconds: retryAfter ?? 60),
+      ),
+      // The brand answers from its articles only now (app feedback, third round, §1).
+      ChatErrorEvent(code: 'ASSISTANT_ONLY') => state._with(
+        ended: 'assistant_only',
+        options: const [],
+        typing: null,
       ),
       ChatErrorEvent() => state,
       ConnectionEvent(state: final connection) => state._with(

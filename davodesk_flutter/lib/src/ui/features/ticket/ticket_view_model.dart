@@ -3,19 +3,25 @@ import 'package:logging/logging.dart';
 
 import '../../../client.dart';
 import '../../../domain/models.dart';
+import '../../when.dart';
 import '../../words.dart';
 import '../conversation/conversation_view_model.dart';
 
 final _log = Logger('DavoDesk');
 
-/// What a ticket shows.
+/// What a ticket shows; [offersChat] is false for a brand that only answers from its
+/// articles, whose requests are read only. With [hasOpenChat], a closed ticket offers to
+/// continue the customer's open chat rather than start another (app feedback, third
+/// round, spec §3).
 class const TicketState({
   final String subject = '',
   final String status = 'open',
   final String reference = '',
-  final List<BubbleItem> items = const [],
+  final List<ChatItem> items = const [],
   final bool askRating = false,
   final bool reopenable = false,
+  final bool offersChat = true,
+  final bool hasOpenChat = false,
   final bool loading = true,
   final bool failed = false,
 }) {
@@ -32,7 +38,9 @@ class const TicketState({
 /// A ticket's state: its conversation, the rating if the team asked, Reopen if allowed.
 class TicketViewModel extends ChangeNotifier {
   /// Creates the view model for the ticket [_id] over [_client].
-  TicketViewModel(this._client, this._config, this._id);
+  TicketViewModel(this._client, this._config, this._id) {
+    _client.openChat.addListener(notifyListeners);
+  }
 
   final DavoDeskClient _client;
   final ChannelConfig _config;
@@ -45,22 +53,31 @@ class TicketViewModel extends ChangeNotifier {
     final ticket = _ticket;
     if (ticket == null) return TicketState(failed: _failed, loading: !_failed);
     final heads = botHeads(ticket.messages);
+    final starts = dayStarts(ticket.messages);
+    final ends = runEnds(ticket.messages);
+    final now = DateTime.now();
     return TicketState(
       subject: ticket.subject,
       status: ticket.status,
       reference: referenceOf(ticket.id),
       items: [
-        for (final (index, message) in ticket.messages.indexed)
+        for (final (index, message) in ticket.messages.indexed) ...[
+          if (starts[index]) DayItem(dayLabel(message.sentAt!, now)),
           bubbleOf(
             message,
             brand: _config.brandName,
             ai: _config.aiAgentName,
             logoUrl: _config.logoUrl,
             head: heads[index],
+            time: ends[index] ? message.sentAt : null,
           ),
+        ],
       ],
       askRating: ticket.summary.satisfaction?.awaitingRating ?? false,
-      reopenable: ticket.reopenable,
+      // Nothing reaches the team in Assistant only (app feedback, third round, §1).
+      reopenable: ticket.reopenable && !_config.answersOnly,
+      offersChat: !_config.answersOnly,
+      hasOpenChat: _client.openChat.value != null,
       loading: false,
     );
   }
@@ -88,5 +105,11 @@ class TicketViewModel extends ChangeNotifier {
       _failed = true;
     }
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _client.openChat.removeListener(notifyListeners);
+    super.dispose();
   }
 }

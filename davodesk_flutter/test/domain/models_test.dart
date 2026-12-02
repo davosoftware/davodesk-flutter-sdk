@@ -37,6 +37,30 @@ void main() {
     expect(look('round').corners, isNull);
   });
 
+  // App feedback, third round (spec §3 and §4): unread kept on the server, and the open chat.
+  test('a ticket reads unread, false when absent', () {
+    final ticket = {'id': 't1', 'subject': 'My card', 'status': 'open'};
+    expect(TicketSummary.fromJson({...ticket, 'unread': true}).unread, isTrue);
+    expect(TicketSummary.fromJson(ticket).unread, isFalse);
+  });
+
+  test('the list reads open_chat, null when absent', () {
+    final list = TicketList.fromJson({
+      'tickets': [
+        {'id': 't1', 'subject': 'My card', 'status': 'open'},
+      ],
+      'open_chat': {
+        'ticket_id': null,
+        'last_activity_at': '2026-12-01T09:00:00.000Z',
+      },
+    });
+    expect(list.tickets.single.id, 't1');
+    expect(list.openChat, isNotNull);
+    expect(list.openChat!.ticketId, isNull);
+    expect(list.openChat!.lastActivityAt, DateTime.utc(2026, 12, 1, 9));
+    expect(TicketList.fromJson({'tickets': <Object?>[]}).openChat, isNull);
+  });
+
   // App feedback, second round (spec §4 and §6): unread reads the last message's time,
   // and a request carries the app's own id for what it is about.
   test("a ticket reads its last message time and the app's external id", () {

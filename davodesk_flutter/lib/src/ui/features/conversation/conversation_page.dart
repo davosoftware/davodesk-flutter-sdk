@@ -70,6 +70,7 @@ class _ConversationPageState extends State<ConversationPage> {
         onRefresh: model.refresh,
         onRetry: model.load,
         onBack: () => Navigator.maybePop(context),
+        onHelp: () => scope.go(context, const HelpPlace()),
       ),
     );
   }
@@ -92,6 +93,7 @@ class ConversationView extends StatefulWidget {
     required this.onResend,
     required this.onRefresh,
     required this.onBack,
+    required this.onHelp,
   });
 
   /// What to show.
@@ -129,6 +131,9 @@ class ConversationView extends StatefulWidget {
 
   /// Goes back.
   final VoidCallback onBack;
+
+  /// Goes to Help, when the brand offers no chat.
+  final VoidCallback onHelp;
 
   @override
   State<ConversationView> createState() => _ConversationViewState();
@@ -185,6 +190,7 @@ class _ConversationViewState extends State<ConversationView> {
   static String _keyOf(ChatItem item) => switch (item) {
     BubbleItem(:final id) => id,
     JoinedItem() => 'joined',
+    DayItem(:final label) => 'day:$label',
     TypingItem() => _typing,
   };
 
@@ -196,7 +202,8 @@ class _ConversationViewState extends State<ConversationView> {
       !_firstShown!.contains(_keyOf(item)) &&
       switch (item) {
         BubbleItem(mine: true, status: BubbleStatus.sent) ||
-        JoinedItem() => false,
+        JoinedItem() ||
+        DayItem() => false,
         BubbleItem() || TypingItem() => true,
       };
 
@@ -272,6 +279,27 @@ class _ConversationViewState extends State<ConversationView> {
                         onPressed: widget.onStartNew,
                         child: const Text('Start a new chat'),
                       ),
+                    ),
+                  )
+                else if (state.notOffered)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
+                    child: Column(
+                      spacing: 8,
+                      children: [
+                        Text(
+                          'Chat isn’t offered here.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: colors.ink2, fontSize: 13),
+                        ),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton(
+                            onPressed: widget.onHelp,
+                            child: const Text('Go to Help'),
+                          ),
+                        ),
+                      ],
                     ),
                   )
                 else if (state.showComposer && !state.failed)
@@ -356,6 +384,7 @@ class _ConversationViewState extends State<ConversationView> {
               style: small,
             ),
           ),
+          DayItem(:final label) => DayLine(label),
           TypingItem() => TypingBubble(
             key: const ValueKey('typing'),
             item: item,
