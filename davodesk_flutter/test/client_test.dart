@@ -144,6 +144,7 @@ void main() {
         't1',
         updated: '2026-11-05T10:00:00.000Z',
         lastMessage: teamReply('2026-11-05T10:00:00.000Z'),
+        unread: true,
       ),
       ticketJson('t2'),
     ];
@@ -159,6 +160,7 @@ void main() {
         't1',
         updated: '2026-11-06T08:00:00.000Z',
         lastMessage: teamReply('2026-11-06T08:00:00.000Z'),
+        unread: true,
       ),
       ticketJson('t2'),
     ];
@@ -179,27 +181,147 @@ void main() {
     };
     final ticket = await client.openTicket('t1');
     expect(ticket.id, 't2');
-    final stored = await SharedPreferencesAsync().getString(
-      'davodesk.seen.ch_1.example-ada',
-    );
-    expect(jsonDecode(stored!), {
-      't1': '2026-11-05T10:00:00.000Z',
-      't2': '2026-11-05T10:00:00.000Z',
-    });
+    // Sent to the API, which keeps it (app feedback, third round, spec §4).
+    expect(api.seenCalls, [
+      [
+        {'ticket_id': 't1', 'up_to': '2026-11-05T10:00:00.000Z'},
+        {'ticket_id': 't2', 'up_to': '2026-11-05T10:00:00.000Z'},
+      ],
+    ]);
     client.dispose();
   });
 
-  test('a malformed identity token keys markers under unknown', () async {
-    final (:client, :api, sockets: _, identities: _) = arrange(
-      token: 'not-a-jwt',
+  test(
+    'a malformed identity token hands over the markers kept under unknown',
+    () async {
+      const id = '6a0000000000000000000001';
+      await SharedPreferencesAsync().setString(
+        'davodesk.seen.ch_1.unknown',
+        jsonEncode({id: '2026-11-05T10:00:00.000Z'}),
+      );
+      final (:client, :api, sockets: _, identities: _) = arrange(
+        token: 'not-a-jwt',
+      );
+      await client.refreshTickets();
+      expect(api.seenCalls.first, [
+        {'ticket_id': id, 'up_to': '2026-11-05T10:00:00.000Z'},
+      ]);
+      client.dispose();
+    },
+  );
+
+  // App feedback, third round (spec §4): unread is kept on the server.
+  group('unread on the server', () {
+    const id1 = '6a0000000000000000000001';
+    const id2 = '6a0000000000000000000002';
+    Map<String, Object?> replied(String id, String at) =>
+        ticketJson(id, updated: at, lastMessage: teamReply(at), unread: true);
+
+    test('unread comes from the API, and a sign-out keeps it', () async {
+      final (:client, :api, sockets: _, identities: _) = arrange();
+      api.tickets = [replied(id1, '2026-11-05T10:00:00.000Z')];
+      await client.refreshTickets();
+      expect(client.unread.value, 1);
+
+      await client.markSeen(client.tickets.value.single);
+      expect(api.seenCalls.single, [
+        {'ticket_id': id1, 'up_to': '2026-11-05T10:00:00.000Z'},
+      ]);
+      // The API now says it was seen; a new session on this phone reads that.
+      api.tickets = [
+        ticketJson(id1, updated: '2026-11-05T10:00:00.000Z', unread: false),
+      ];
+      await client.logout();
+      await client.refreshTickets();
+      expect(client.unread.value, 0);
+      client.dispose();
+    });
+
+    test('a re-read that races a mark keeps the request read', () async {
+      final (:client, :api, sockets: _, identities: _) = arrange();
+      api.tickets = [replied(id1, '2026-11-05T10:00:00.000Z')];
+      await client.refreshTickets();
+      await client.markSeen(client.tickets.value.single);
+      // A re-read that left before the mark landed still says unread.
+      await client.refreshTickets();
+      expect(client.unread.value, 0);
+      client.dispose();
+    });
+
+    test('a request updated after the mark shows the API again', () async {
+      final (:client, :api, sockets: _, identities: _) = arrange();
+      api.tickets = [replied(id1, '2026-11-05T10:00:00.000Z')];
+      await client.refreshTickets();
+      await client.markSeen(client.tickets.value.single);
+      api.tickets = [replied(id1, '2026-11-05T10:05:00.000Z')];
+      await client.refreshTickets();
+      expect(client.unread.value, 1);
+      client.dispose();
+    });
+
+    test(
+      'hands the stored markers over once, then forgets every stored marker',
+      () async {
+        final store = SharedPreferencesAsync();
+        await store.setString(
+          'davodesk.seen.ch_1.example-ada',
+          jsonEncode({
+            id1: '2026-11-04T10:00:00.000Z',
+            id2: '2026-11-05T10:00:00.000Z',
+            'not-a-ticket': '2026-11-05T10:00:00.000Z',
+          }),
+        );
+        await store.setString(
+          'davodesk.seen.ch_1.someone-else',
+          jsonEncode({id1: '2026-11-01T10:00:00.000Z'}),
+        );
+        final (:client, :api, sockets: _, identities: _) = arrange();
+
+        await client.refreshTickets();
+        expect(api.seenCalls.first, [
+          {'ticket_id': id2, 'up_to': '2026-11-05T10:00:00.000Z'},
+          {'ticket_id': id1, 'up_to': '2026-11-04T10:00:00.000Z'},
+        ]);
+        expect(
+          (await store.getKeys()).where(
+            (key) => key.startsWith('davodesk.seen.'),
+          ),
+          isEmpty,
+        );
+
+        await client.refreshTickets();
+        expect(api.seenCalls, hasLength(1));
+        client.dispose();
+      },
     );
-    api.ticketsById = {'t1': ticketJson('t1')};
-    await client.openTicket('t1');
-    expect(
-      await SharedPreferencesAsync().getString('davodesk.seen.ch_1.unknown'),
-      contains('t1'),
-    );
-    client.dispose();
+
+    test('keeps the markers when the hand-over fails', () async {
+      final store = SharedPreferencesAsync();
+      await store.setString(
+        'davodesk.seen.ch_1.example-ada',
+        jsonEncode({id1: '2026-11-04T10:00:00.000Z'}),
+      );
+      final (:client, :api, sockets: _, identities: _) = arrange();
+      api.refuseNextSeen = 503;
+
+      await client.refreshTickets();
+      expect(
+        await store.getString('davodesk.seen.ch_1.example-ada'),
+        isNotNull,
+      );
+      client.dispose();
+    });
+
+    test('a failed mark keeps the dot', () async {
+      final (:client, :api, sockets: _, identities: _) = arrange();
+      api.tickets = [replied(id1, '2026-11-05T10:00:00.000Z')];
+      await client.refreshTickets();
+      api.refuseNextSeen = 503;
+
+      await client.markSeen(client.tickets.value.single);
+      expect(client.unread.value, 1);
+      client.dispose();
+    });
   });
 
   test('raiseTicket puts the extra field on the first line', () async {

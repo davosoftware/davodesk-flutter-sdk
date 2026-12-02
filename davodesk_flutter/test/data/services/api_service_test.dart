@@ -93,7 +93,9 @@ void main() {
   // App feedback, third round (spec §4).
   test('markSeen posts the marks as the API reads them', () async {
     final (api, requests) = apiWith((_) => http.Response('', 204));
-    await api.markSeen('s1', [SeenMark('t1', DateTime.utc(2026, 12, 1, 9, 30))]);
+    await api.markSeen('s1', [
+      SeenMark('t1', DateTime.utc(2026, 12, 1, 9, 30)),
+    ]);
     final sent = requests.single;
     expect(sent.method, 'POST');
     expect(sent.url.path, '/v1/tickets/me/seen');

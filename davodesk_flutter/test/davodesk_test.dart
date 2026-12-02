@@ -360,6 +360,7 @@ void main() {
             't0',
             updated: '2026-11-05T10:00:00.000Z',
             lastMessage: teamReply('2026-11-05T10:00:00.000Z'),
+            unread: true,
           ),
         ],
     );
@@ -372,6 +373,7 @@ void main() {
         't1',
         updated: '2026-11-06T10:00:00.000Z',
         lastMessage: teamReply('2026-11-06T10:00:00.000Z'),
+        unread: true,
       ),
     ];
     DavoDesk.show(context);
@@ -426,6 +428,7 @@ void main() {
               't0',
               updated: '2026-11-05T10:00:00.000Z',
               lastMessage: teamReply('2026-11-05T10:00:00.000Z'),
+              unread: true,
             ),
           ],
       );
@@ -473,6 +476,7 @@ void main() {
         't1',
         updated: '2026-11-05T10:00:00.000Z',
         lastMessage: teamReply('2026-11-05T10:00:00.000Z'),
+        unread: true,
       ),
     ];
     await DavoDesk.refresh();

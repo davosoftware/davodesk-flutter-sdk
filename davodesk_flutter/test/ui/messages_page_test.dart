@@ -20,6 +20,7 @@ FakeApi withTickets() => FakeApi()
       lastMessage: {'sender_type': 'end_user', 'preview': 'Thanks, it arrived'},
       // Solved, the team asked for a rating, which is still unread.
       satisfaction: {'requested_at': '2026-11-03T10:00:00.000Z'},
+      unread: true,
     ),
     ticketJson(
       '6a0000000000009bbc55',
@@ -31,6 +32,7 @@ FakeApi withTickets() => FakeApi()
         'preview': 'Here is how refunds work',
         'sent_at': '2026-11-05T10:00:00.000Z',
       },
+      unread: true,
     ),
   ];
 

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:davodesk_flutter/davodesk_flutter.dart';
 import 'package:davodesk_flutter/src/ui/core/scope.dart';
@@ -7,7 +6,6 @@ import 'package:davodesk_flutter/src/ui/features/conversation/conversation_page.
 import 'package:davodesk_flutter/src/ui/widgets/slide_in.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
@@ -694,6 +692,7 @@ void main() {
           ticketId,
           updated: repliedAt,
           lastMessage: teamReply(repliedAt),
+          unread: true,
         ),
       ];
     final watched = snapshot(
@@ -723,13 +722,46 @@ void main() {
     testWidgets("the chat marks its request read at the server's time", (
       tester,
     ) async {
-      final (page, _) = await open(tester, api: listed(), first: watched);
-      final stored = await SharedPreferencesAsync().getString(
-        'davodesk.seen.ch_1.example-ada',
-      );
-      // The reply's own time, not the phone's clock, which may run behind.
-      expect(jsonDecode(stored ?? '{}'), {ticketId: repliedAt});
+      final api = listed();
+      final (page, _) = await open(tester, api: api, first: watched);
+      // The reply's own time, not the phone's clock, which may run behind; sent to the API,
+      // which keeps it (app feedback, third round, spec §4).
+      expect(api.seenCalls.first, [
+        {'ticket_id': ticketId, 'up_to': repliedAt},
+      ]);
       await page.finish(tester);
     });
+
+    testWidgets(
+      'a chat on screen marks seen at most once every 3 seconds, the newest time last',
+      (tester) async {
+        final api = listed();
+        final (page, socket) = await open(tester, api: api, first: watched);
+        expect(api.seenCalls, hasLength(1));
+
+        for (final (id, at) in [
+          ('m3', '2026-11-23T10:15:01.000Z'),
+          ('m4', '2026-11-23T10:15:02.000Z'),
+        ]) {
+          socket.trigger('message', {
+            'id': id,
+            'sender_type': 'staff',
+            'sender_display_name': 'Mara',
+            'content': 'One more thing.',
+            'sent_at': at,
+          });
+          await tester.pump();
+        }
+        expect(api.seenCalls, hasLength(1));
+
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pump();
+        expect(api.seenCalls, hasLength(2));
+        expect(api.seenCalls.last, [
+          {'ticket_id': ticketId, 'up_to': '2026-11-23T10:15:02.000Z'},
+        ]);
+        await page.finish(tester);
+      },
+    );
   });
 }

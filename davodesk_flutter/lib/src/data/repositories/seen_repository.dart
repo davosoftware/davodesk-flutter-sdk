@@ -7,80 +7,61 @@ import '../../domain/models.dart';
 
 final _log = Logger('DavoDesk');
 
-/// Whether something new came on a ticket since the customer last looked at it, or, never
-/// opened, since it was raised: a message from the team, DavoDesk AI or an automation, or a
-/// rating request not yet answered. A status change, an assignment or the customer's own
-/// message isn't news, nor is a request they just made (app feedback, second round,
-/// spec §4).
-bool isUnread(TicketSummary t, Map<String, String> seen) {
-  final since = DateTime.tryParse(seen[t.id] ?? '') ?? t.createdAt;
-  if (since == null) return false;
-  bool after(DateTime? at) => at != null && at.isAfter(since);
-  if (t.lastMessage case final last?
-      when last.senderType != .endUser && after(last.sentAt)) {
-    return true;
-  }
-  final asked = t.satisfaction;
-  return asked != null && asked.awaitingRating && after(asked.requestedAt);
+/// The key prefix the SDK kept what the customer saw under, before the API kept it.
+const _legacyPrefix = 'davodesk.seen.';
+final _ticketId = RegExp(r'^[a-f\d]{24}$', caseSensitive: false);
+
+/// Whether [t] shows as unread (app feedback, third round, spec §4): the API counts it,
+/// unless the customer saw it in this run as far as its news, so a re-read that left before
+/// the mark landed cannot bring the dot back. The news is compared, not `updatedAt`: a
+/// write stamps that a moment after the message it adds.
+bool shownUnread(TicketSummary t, Map<String, DateTime> seenUpTo) {
+  if (!t.unread) return false;
+  final mark = seenUpTo[t.id];
+  if (mark == null) return true;
+  final news = _newsAt(t);
+  return news == null || news.isAfter(mark);
 }
 
-/// How many of [tickets] have something new since the customer last looked. The API keeps
-/// no unread counter; this is the SDK's own reckoning, as the web widget's is.
-int unreadCount(List<TicketSummary> tickets, Map<String, String> seen) =>
-    tickets.where((ticket) => isUnread(ticket, seen)).length;
+/// When [t]'s news came: its last message, or a rating asked; `updatedAt` stands in when
+/// neither is there.
+DateTime? _newsAt(TicketSummary t) {
+  final times = [t.lastMessage?.sentAt, t.satisfaction?.requestedAt].nonNulls;
+  if (times.isEmpty) return t.updatedAt;
+  return times.reduce((a, b) => a.isAfter(b) ? a : b);
+}
 
-/// When the customer last looked at each ticket, kept on the device per channel and
-/// customer: the only thing the SDK stores.
-///
-/// When the device's storage can't be used, it keeps counting in memory.
-class SeenStore {
+/// What the SDK stored on the device before the API kept it: read once, handed over to the
+/// API, then forgotten (app feedback, third round, spec §4).
+class LegacyMarkers {
   SharedPreferencesAsync? _preferences;
-  String? _key;
-  Future<void>? _loading;
-  Map<String, String> _markers = const {};
 
-  /// The markers loaded: ticket id to the time the customer last saw it.
-  Map<String, String> get markers => _markers;
-
-  /// Loads the markers of `subject` on `channelId`; a customer whose identity token
-  /// names no subject is `unknown`. Callers at the same time share one read.
-  Future<void> load(String channelId, String? subject) {
+  /// The markers kept for `subject` on `channelId` (`unknown` without one): ticket id to
+  /// the time the customer saw it, ticket ids only.
+  Future<Map<String, DateTime>> read(String channelId, String? subject) async {
     final who = subject == null || subject.isEmpty ? 'unknown' : subject;
-    final key = 'davodesk.seen.$channelId.$who';
-    if (key == _key) return _loading ?? Future.value();
-    _key = key;
-    _markers = const {};
-    return _loading = _read(key);
-  }
-
-  Future<void> _read(String key) async {
-    final stored = await _guard(() async => _store()?.getString(key));
-    if (stored == null || key != _key) return;
-    _markers = {
-      if (_decode(stored) case final Map<String, Object?> map)
-        for (final MapEntry(:key, :value) in map.entries)
-          if (value is String) key: value,
-      ..._markers,
+    final stored = await _guard(
+      () async => _store()?.getString('$_legacyPrefix$channelId.$who'),
+    );
+    final decoded = stored == null ? null : _decode(stored);
+    if (decoded is! Map<String, Object?>) return const {};
+    return {
+      for (final MapEntry(:key, :value) in decoded.entries)
+        if (_ticketId.hasMatch(key) && value is String)
+          key: ?DateTime.tryParse(value),
     };
   }
 
-  /// Notes that the customer saw `ticketId` as it stood at `at`; it never moves back.
-  Future<void> mark(String ticketId, DateTime at) async {
-    final seen = DateTime.tryParse(_markers[ticketId] ?? '');
-    if (seen != null && !at.isAfter(seen)) return;
-    _markers = {..._markers, ticketId: at.toUtc().toIso8601String()};
-    if (_key case final key?) {
-      await _guard(() async => _store()?.setString(key, jsonEncode(_markers)));
-    }
-  }
-
-  /// Forgets the loaded customer's markers, on the device too: on logout.
-  Future<void> clear() async {
-    final key = _key;
-    _key = null;
-    _loading = null;
-    _markers = const {};
-    if (key != null) await _guard(() async => _store()?.remove(key));
+  /// Removes every marker the SDK stored, whoever they were kept for.
+  Future<void> forgetAll() async {
+    await _guard(() async {
+      final store = _store();
+      if (store == null) return null;
+      for (final key in await store.getKeys()) {
+        if (key.startsWith(_legacyPrefix)) await store.remove(key);
+      }
+      return null;
+    });
   }
 
   SharedPreferencesAsync? _store() => _preferences ??= SharedPreferencesAsync();
@@ -89,7 +70,7 @@ class SeenStore {
     try {
       return await use();
     } on Object catch (error) {
-      _log.fine('The unread markers could not be stored: $error');
+      _log.fine('The old unread markers could not be read: $error');
       return null;
     }
   }

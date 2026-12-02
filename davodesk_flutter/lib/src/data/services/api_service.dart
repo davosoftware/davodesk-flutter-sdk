@@ -81,7 +81,9 @@ class DavoDeskApi {
     'POST',
     '/v1/tickets/me/seen',
     token: token,
-    body: {'seen': [for (final mark in seen) mark.toJson()]},
+    body: {
+      'seen': [for (final mark in seen) mark.toJson()],
+    },
   );
 
   /// One of the customer's tickets, with its messages.

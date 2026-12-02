@@ -27,6 +27,9 @@ Map<String, Object?> ticketJson(
   String? subject,
   Map<String, Object?>? lastMessage,
   Map<String, Object?>? satisfaction,
+
+  /// What the API says of it (app feedback, third round, spec §4); left out when null.
+  bool? unread,
 }) => {
   'id': id,
   'subject': subject ?? 'About $id',
@@ -36,6 +39,7 @@ Map<String, Object?> ticketJson(
   'merged_into': mergedInto,
   'last_message': lastMessage,
   'satisfaction': satisfaction,
+  'unread': ?unread,
   'messages': <Object?>[],
 };
 
