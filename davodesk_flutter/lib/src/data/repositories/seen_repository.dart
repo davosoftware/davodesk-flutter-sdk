@@ -31,17 +31,17 @@ DateTime? _newsAt(TicketSummary t) {
   return times.reduce((a, b) => a.isAfter(b) ? a : b);
 }
 
-/// What the SDK stored on the device before the API kept it: read once, handed over to the
-/// API, then forgotten (app feedback, third round, spec §4).
+/// What the SDK stored on the device before the API kept it, one key per customer: each
+/// customer's read once, handed over to the API, then forgotten (app feedback, third
+/// round, spec §4).
 class LegacyMarkers {
   SharedPreferencesAsync? _preferences;
 
   /// The markers kept for `subject` on `channelId` (`unknown` without one): ticket id to
   /// the time the customer saw it, ticket ids only.
   Future<Map<String, DateTime>> read(String channelId, String? subject) async {
-    final who = subject == null || subject.isEmpty ? 'unknown' : subject;
     final stored = await _guard(
-      () async => _store()?.getString('$_legacyPrefix$channelId.$who'),
+      () async => _store()?.getString(_keyOf(channelId, subject)),
     );
     final decoded = stored == null ? null : _decode(stored);
     if (decoded is! Map<String, Object?>) return const {};
@@ -52,17 +52,17 @@ class LegacyMarkers {
     };
   }
 
-  /// Removes every marker the SDK stored, whoever they were kept for.
-  Future<void> forgetAll() async {
+  /// Removes the markers kept for `subject` on `channelId`; another customer's on this
+  /// phone wait for that customer.
+  Future<void> forget(String channelId, String? subject) async {
     await _guard(() async {
-      final store = _store();
-      if (store == null) return null;
-      for (final key in await store.getKeys()) {
-        if (key.startsWith(_legacyPrefix)) await store.remove(key);
-      }
+      await _store()?.remove(_keyOf(channelId, subject));
       return null;
     });
   }
+
+  static String _keyOf(String channelId, String? subject) =>
+      '$_legacyPrefix$channelId.${subject == null || subject.isEmpty ? 'unknown' : subject}';
 
   SharedPreferencesAsync? _store() => _preferences ??= SharedPreferencesAsync();
 

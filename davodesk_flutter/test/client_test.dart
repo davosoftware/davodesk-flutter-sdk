@@ -324,41 +324,39 @@ void main() {
       client.dispose();
     });
 
-    test(
-      'hands the stored markers over once, then forgets every stored marker',
-      () async {
-        final store = SharedPreferencesAsync();
-        await store.setString(
-          'davodesk.seen.ch_1.example-ada',
-          jsonEncode({
-            id1: '2026-11-04T10:00:00.000Z',
-            id2: '2026-11-05T10:00:00.000Z',
-            'not-a-ticket': '2026-11-05T10:00:00.000Z',
-          }),
-        );
-        await store.setString(
-          'davodesk.seen.ch_1.someone-else',
-          jsonEncode({id1: '2026-11-01T10:00:00.000Z'}),
-        );
-        final (:client, :api, sockets: _, identities: _) = arrange();
+    test("hands the stored markers over once, and keeps another customer's for them", () async {
+      final store = SharedPreferencesAsync();
+      await store.setString(
+        'davodesk.seen.ch_1.example-ada',
+        jsonEncode({
+          id1: '2026-11-04T10:00:00.000Z',
+          id2: '2026-11-05T10:00:00.000Z',
+          'not-a-ticket': '2026-11-05T10:00:00.000Z',
+        }),
+      );
+      await store.setString(
+        'davodesk.seen.ch_1.someone-else',
+        jsonEncode({id1: '2026-11-01T10:00:00.000Z'}),
+      );
+      final (:client, :api, sockets: _, identities: _) = arrange();
 
-        await client.refreshTickets();
-        expect(api.seenCalls.first, [
-          {'ticket_id': id2, 'up_to': '2026-11-05T10:00:00.000Z'},
-          {'ticket_id': id1, 'up_to': '2026-11-04T10:00:00.000Z'},
-        ]);
-        expect(
-          (await store.getKeys()).where(
-            (key) => key.startsWith('davodesk.seen.'),
-          ),
-          isEmpty,
-        );
+      await client.refreshTickets();
+      expect(api.seenCalls.first, [
+        {'ticket_id': id2, 'up_to': '2026-11-05T10:00:00.000Z'},
+        {'ticket_id': id1, 'up_to': '2026-11-04T10:00:00.000Z'},
+      ]);
+      // A phone can be shared: another customer's wait for that customer.
+      expect(
+        (await store.getKeys()).where(
+          (key) => key.startsWith('davodesk.seen.'),
+        ),
+        {'davodesk.seen.ch_1.someone-else'},
+      );
 
-        await client.refreshTickets();
-        expect(api.seenCalls, hasLength(1));
-        client.dispose();
-      },
-    );
+      await client.refreshTickets();
+      expect(api.seenCalls, hasLength(1));
+      client.dispose();
+    });
 
     test('keeps the markers when the hand-over fails', () async {
       final store = SharedPreferencesAsync();
@@ -387,6 +385,53 @@ void main() {
       expect(client.unread.value, 1);
       client.dispose();
     });
+
+    test(
+      'a read after the hand-over that fails leaves the first read standing',
+      () async {
+        await SharedPreferencesAsync().setString(
+          'davodesk.seen.ch_1.example-ada',
+          jsonEncode({id1: '2026-11-04T10:00:00.000Z'}),
+        );
+        final (:client, :api, sockets: _, identities: _) = arrange();
+        api
+          ..tickets = [replied(id1, '2026-11-05T10:00:00.000Z')]
+          ..onSeen = () => api.refuseNextTickets = 503;
+
+        await client.refreshTickets();
+        expect(api.seenCalls, hasLength(1));
+        expect(client.tickets.value.single.id, id1);
+        client.dispose();
+      },
+    );
+  });
+
+  // App feedback, third round (spec §3): the honest button is honest at once.
+  test('the open chat is known as soon as the customer writes in it', () async {
+    final (:client, api: _, :sockets, identities: _) = arrange();
+    await client.start();
+    await pumpEventQueue();
+    sockets.single.trigger('message', {
+      'id': 'm1',
+      'sender_type': 'bot',
+      'content': 'Hi! How can I help?',
+      'sent_at': '2026-12-01T09:59:00.000Z',
+    });
+    await pumpEventQueue();
+    expect(client.openChat.value, isNull);
+
+    sockets.single.trigger('message', {
+      'id': 'm2',
+      'sender_type': 'end_user',
+      'content': 'Where is my refund?',
+      'sent_at': '2026-12-01T10:00:00.000Z',
+    });
+    await pumpEventQueue();
+    expect(
+      client.openChat.value?.lastActivityAt,
+      DateTime.utc(2026, 12, 1, 10),
+    );
+    client.dispose();
   });
 
   test('raiseTicket puts the extra field on the first line', () async {
