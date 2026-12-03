@@ -1,7 +1,7 @@
-## 0.0.1 (unreleased)
+## 0.1.0
 
-Taken from this repo by git until it is published; `flutter pub upgrade davodesk_flutter`
-brings in the newest.
+The first release on pub.dev, under the Apache-2.0 licence. It needs Flutter 3.47 or later
+and the DavoDesk API from 2026-12-01. Below, what it holds, in the rounds that shaped it.
 
 ### 2026-12-01: App feedback, third round
 
