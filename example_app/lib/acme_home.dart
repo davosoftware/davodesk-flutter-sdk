@@ -69,6 +69,11 @@ class AcmeHome extends StatelessWidget {
                   DavoDesk.show(context, page: DavoDeskPage.contact),
               child: const Text('Send us a message'),
             ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: () => DavoDesk.show(context, page: DavoDeskPage.chats),
+              child: const Text('My chats'),
+            ),
             const SizedBox(height: 24),
             TextButton(
               onPressed: () => _signOut(context),
