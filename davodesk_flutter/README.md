@@ -4,16 +4,13 @@ DavoDesk in-app support for Flutter apps: the customer's conversations, help art
 live chat with your support team, as ready-made screens. The client under them is also
 available on its own, for an app that draws its own screens.
 
-**Status:** not on pub.dev yet; your app takes it from this private GitHub repo. It needs
-Flutter 3.47 or later (Dart 3.13).
+It needs Flutter 3.47 or later (Dart 3.13), and works with any DavoDesk brand that has an app
+channel. Licensed under Apache-2.0.
 
 ## Before you start
 
-You need three things:
+You need two things from DavoDesk:
 
-- **Read access to this repo** (`github.com/davosoftware/davodesk-flutter-sdk`): ask its
-  owner to add your GitHub account. `flutter pub get` then fetches the package with your
-  own git login.
 - **The brand's app channel id** (`ch_…`). In DavoDesk, open **Developer → Connect your
   apps** (`https://app.davodesk.com/settings/developer?tab=connect`), pick the brand, and
   copy the **App** channel's id. An Owner, Admin or Developer of the organisation can open
@@ -24,21 +21,14 @@ You need three things:
 
 ## Set up
 
-1. **Add the package** to your app's `pubspec.yaml`, which also needs
-   `flutter: uses-material-design: true` for the icons:
+1. **Add the package:**
 
-   ```yaml
-   dependencies:
-     davodesk_flutter:
-       git:
-         url: https://github.com/davosoftware/davodesk-flutter-sdk.git
-         path: davodesk_flutter
-         ref: main
+   ```bash
+   flutter pub add davodesk_flutter
    ```
 
-   `flutter pub get` locks the commit it fetched in `pubspec.lock`; `flutter pub upgrade
-   davodesk_flutter` takes the newest. With an SSH key on GitHub, the url
-   `git@github.com:davosoftware/davodesk-flutter-sdk.git` works too.
+   Your app's `pubspec.yaml` also needs `flutter: uses-material-design: true`, for the icons.
+   `flutter pub upgrade davodesk_flutter` takes the newest release.
 2. **Give your backend an identity endpoint.** A DavoDesk session needs an identity token
    that *your* backend signs for the signed-in user; the app fetches one from your backend
    and never holds the signing secret. The token is a JWT:
@@ -65,8 +55,8 @@ You need three things:
    });
    ```
 
-   `host_api/` in this repo does the same in Dart. The full rules are in the API reference,
-   `https://app.davodesk.com/developers/api`, under Authentication.
+   The full rules are in the API reference, `https://app.davodesk.com/developers/api`, under
+   Authentication.
 3. **Initialize once the user signs in:**
 
    ```dart
@@ -353,11 +343,16 @@ Listen to `DavoDesk.events` and log each `DavoDeskError`:
 `DavoDeskClient` is what the screens use: the live conversation (`conversation`), the
 tickets, the unread count and the customer's open chat (`openChat`), the contact form's
 `raiseTicket`, attachments, the help centre, and `logout`. `markSeen` and `markSeenAt` tell
-DavoDesk what the customer saw, which the unread count follows. Create it once the app's binding is ready, call `start()`, and `dispose()` it
-when done. An attachment's `url` lasts an hour: read the request or the chat again for fresh
-ones, as the SDK's screens do each time they open.
+DavoDesk what the customer saw, which the unread count follows. Create it once the app's
+binding is ready, call `start()`, and `dispose()` it when done. An attachment's `url` lasts
+an hour: read the request or the chat again for fresh ones, as the SDK's screens do each
+time they open.
 
 ## Calling the API directly
 
 Everything the SDK does goes through the public DavoDesk API, so an app may call it
 directly instead. The API reference is at `https://app.davodesk.com/developers/api`.
+
+## Licence
+
+Apache-2.0: see [LICENSE](LICENSE).
