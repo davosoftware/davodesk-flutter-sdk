@@ -212,7 +212,13 @@ class _Support {
   final DavoDeskClient client;
   final DavoDeskTheme? theme;
   final DavoDeskContactForm? contactForm;
-  final events = StreamController<DavoDeskEvent>.broadcast();
+  late final events = StreamController<DavoDeskEvent>.broadcast(
+    onListen: _tellEarlyErrors,
+  );
+
+  // Errors told before the app first listened, such as a refused token while
+  // initialize ran: an app can only listen once it returns, so they wait for it.
+  List<DavoDeskError>? _earlyErrors = [];
   final _routes = <Route<void>>[];
   late final StreamSubscription<SessionState> _sessionChanges;
 
@@ -369,7 +375,20 @@ class _Support {
   }
 
   void _emit(DavoDeskEvent event) {
-    if (!events.isClosed) events.add(event);
+    if (events.isClosed) return;
+    if (event is DavoDeskError && !events.hasListener) {
+      if (_earlyErrors case final early? when early.length < 10) {
+        early.add(event);
+      }
+      return;
+    }
+    events.add(event);
+  }
+
+  void _tellEarlyErrors() {
+    final early = _earlyErrors;
+    _earlyErrors = null;
+    early?.forEach(events.add);
   }
 
   void dispose() {

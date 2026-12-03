@@ -461,6 +461,27 @@ void main() {
     await finish(tester);
   });
 
+  // An app can only listen once initialize returns: an error told before it listened
+  // still reaches it, by design rather than by timing.
+  testWidgets(
+    'an error told before the app listens reaches its first listener',
+    (tester) async {
+      final (:client, api: _, sockets: _, identities: _) = arrange(token: '');
+      await DavoDesk.initializeWith(client);
+      await tester.pump(const Duration(seconds: 1));
+
+      final events = <DavoDeskEvent>[];
+      final listening = DavoDesk.events.listen(events.add);
+      addTearDown(listening.cancel);
+      await tester.pump();
+      expect(
+        events.whereType<DavoDeskError>().single,
+        isA<DavoDeskError>().having((e) => e.code, 'code', 'TOKEN_FAILED'),
+      );
+      await finish(tester);
+    },
+  );
+
   testWidgets(
     'logout pops the support routes, clears unread, and ends the session',
     (tester) async {
