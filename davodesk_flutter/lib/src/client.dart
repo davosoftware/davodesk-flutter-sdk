@@ -72,6 +72,18 @@ class DavoDeskClient {
     _chatEvents = _chat.events.listen((event) {
       final wasLive = _conversation.value.connection == .live;
       _conversation.value = reduce(_conversation.value, event);
+      // The customer wrote: their chat is open now, as the next list read will say (app
+      // feedback, third round, spec §3), so no button offers another meanwhile.
+      if (event
+          case MessageEvent(
+            message: ChatMessage(senderType: .endUser, :final sentAt),
+          )
+          when _openChat.value == null) {
+        _openChat.value = OpenChat(
+          ticketId: _conversation.value.ticketId,
+          lastActivityAt: sentAt,
+        );
+      }
       // A message waits as "Sending…" while the chat is down, and counts again once it
       // is back; a refresh while live changes nothing.
       if (event case ConnectionEvent(state: final connection)) {
@@ -549,9 +561,10 @@ class DavoDeskClient {
     _recount();
   }
 
-  /// Once a customer: what the SDK kept on the device before, handed to the API, newest
-  /// 100 in one call, then forgotten; read again once it lands, so the dots it clears go.
-  /// When the call fails, they stay for the next run.
+  /// Once a customer: what the SDK kept on the device for them before, handed to the API,
+  /// newest 100 in one call, then forgotten; another customer's on this phone wait for
+  /// that customer. Read again once it lands, so the dots it clears go; a read that fails
+  /// then leaves the first one standing. When the call fails, they stay for the next run.
   Future<void> _handOver() async {
     if (_handedOver) return;
     _handedOver = true;
@@ -571,8 +584,15 @@ class DavoDeskClient {
         return;
       }
     }
-    await _legacy.forgetAll();
-    if (markers.isNotEmpty) await refreshTickets();
+    await _legacy.forget(_channelId, _session.subject);
+    if (markers.isEmpty) return;
+    try {
+      await refreshTickets();
+    } on Object catch (error) {
+      _log.fine(
+        'The tickets could not be read again after the hand-over: $error',
+      );
+    }
   }
 
   void _stopSeenMarks() {

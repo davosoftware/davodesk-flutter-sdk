@@ -19,7 +19,10 @@ Needs the DavoDesk API from 2026-12-01.
   messages in 12 or 24 hours as the phone is set, and a time or date on each Chats row.
 - One open chat: while the customer has one, Chats and a closed request say "Continue your
   open chat" and go on in it. `DavoDeskClient.openChat` gives it, and `TicketList` holds the
-  list with it.
+  list with it; it is known as soon as the customer writes, before the next list read.
+- On a phone shared by several customers, each one's old markers wait for that customer.
+- A `DavoDeskError` told before your app first listens to `DavoDesk.events`, such as
+  `TOKEN_FAILED` while `initialize` ran, reaches that first listener.
 
 ### 2026-11-23: App feedback, second round
 

@@ -118,6 +118,9 @@ class FakeApi {
   /// The status the next seen mark is refused with.
   int? refuseNextSeen;
 
+  /// Called once a seen mark is taken, such as to refuse the read after a hand-over.
+  void Function()? onSeen;
+
   /// The tickets one read returns, by id.
   Map<String, Map<String, Object?>> ticketsById = {};
 
@@ -209,6 +212,7 @@ class FakeApi {
           for (final mark in body['seen']! as List<Object?>)
             mark! as Map<String, Object?>,
         ]);
+        onSeen?.call();
         return http.Response('', 204);
       case ('POST', final p) when p.endsWith('/satisfaction'):
         final id = p.split('/')[4];
